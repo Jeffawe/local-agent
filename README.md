@@ -10,7 +10,8 @@ chat app → FastAPI → LangGraph:  model ⇄ tools
 ```
 
 - The **model** decides which tool to call. It is `qwen3:8b` by default, set in `agent/graph.py`.
-- **Finder tools** (such as `find_events`) search, read pages and pull out items in code. The model only sees a short numbered list and picks the numbers worth showing. The code then prints the full details and links, so the model never retypes them. That keeps replies fast on a CPU.
+- **Finder tools** (such as `find_events`) read a list of pages and pull out items in code. The model only sees a short numbered list and picks the numbers worth showing. The code then prints the full details and links, so the model never retypes them. That keeps replies fast on a CPU.
+- **Numbers instead of text.** Search results and found items are kept by number (`agent/refs.py`). The model reads a short form, writes only the number, and the code adds the links: a Sources list under the reply, or the full event cards. It never has to write a link.
 - **MCP servers** are listed in `mcp_servers.json`. Above ten MCP tools, a `load_tool` menu loads them on request.
 - **Scheduled tasks** are saved in `data/` and survive a restart. The model can create, list and cancel them.
 
@@ -40,8 +41,9 @@ venv/bin/uvicorn main:app --port 8000
 | Tool | What it does |
 |---|---|
 | `get_current_time` | the date and time |
-| `web_search`, `read_page` | search the web, read one page |
-| `find_events` | events in a city, with dates and links |
+| `web_search`, `read_page` | search the web (results are numbered), read one page by its number or link |
+| `find_events` | events in a city, from the sites in `event_sources.json` plus any the model finds with `web_search` |
+| `read_events` | the events on one page, given a link or a search result number |
 | `save_items`, `save_file` | write found items, or your own text, to `workspace/` |
 | `schedule_task`, `list_tasks`, `cancel_task`, `get_task_results` | scheduled tasks |
 | filesystem MCP | read files and list folders in `workspace/` |
@@ -51,7 +53,8 @@ The agent's file tools can only reach the `workspace/` folder.
 ## Adding tools
 
 - **General tool:** add a `@tool` function under `agent/tools/general/` and list it in that folder's `__init__.py`.
-- **Specific tool:** add a file under `agent/tools/specific/` with a class that extends `FinderTool` (writes `query`, `extract`, `line` and `card`) or `SpecificTool`. It is found automatically. Set `active = False` to switch it off.
+- **Specific tool:** add a file under `agent/tools/specific/` with a class that extends `FinderTool` (writes `links`, `extract`, `line` and `card`) or `SpecificTool`. It is found automatically. Set `active = False` to switch it off.
+- **Event sites:** add URLs per city to `event_sources.json`. `{when}` becomes `this-weekend`, `next-week` and so on.
 - **MCP server:** add it to `mcp_servers.json`. Keep keys in `.env` and name them with `env_from`.
 
 ## Limits

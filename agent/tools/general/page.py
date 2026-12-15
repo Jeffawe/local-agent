@@ -6,6 +6,8 @@ import httpx
 import trafilatura
 from langchain_core.tools import tool
 
+from agent import refs
+
 MAX_CHARS = 6000  # keeps a long page from flooding the model
 MAX_BYTES = 2_000_000
 MAX_REDIRECTS = 5
@@ -42,8 +44,15 @@ def download(url: str) -> bytes:
 
 
 @tool
-def read_page(url: str) -> str:
-    """Read the main text of a web page, given its full URL."""
+def read_page(page: str) -> str:
+    """Read the main text of a web page.
+
+    Args:
+        page: The number of a search result, or a full link that starts with http
+    """
+    url = refs.link(page, opened=True)
+    if not url:
+        return "Give the number of a search result, or a full link that starts with http."
     try:
         text = trafilatura.extract(download(url))
     except Exception as error:

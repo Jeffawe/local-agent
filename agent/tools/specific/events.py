@@ -1,19 +1,44 @@
 import json
 from datetime import date, timedelta
 from html import unescape
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urljoin
 
 from lxml import html as lxml_html
 from pydantic import BaseModel, Field
 
-from agent.tools.specific.finder import FinderTool
+from agent import refs
+from agent.tools.specific.finder import FinderTool, site
+
+# Event sites you trust, per city. Edit this file to add more.
+# {when} becomes this-weekend, next-week and so on, for sites that have such pages
+SOURCES_FILE = Path(__file__).resolve().parents[3] / "event_sources.json"
+MAX_FOUND_SOURCES = 4  # of the model's search results
 
 
 class EventArgs(BaseModel):
     city: str = Field(description="City to look in")
     when: Literal["today", "this weekend", "next week", "this month"] = "this weekend"
-    topic: str = Field(default="", description="Optional kind of event, such as comedy or tech")
+    sources: list[int] = Field(
+        default_factory=list,
+        description="Numbers of extra event sites from a web_search. Leave empty to use the usual sites.",
+    )
+
+
+class ReadEventsArgs(BaseModel):
+    page: str = Field(description="The number of a search result, or a full link")
+    when: Literal["today", "this weekend", "next week", "this month", "upcoming"] = "upcoming"
+
+
+def static_links(city: str, when: str) -> list[str]:
+    """The sites in event_sources.json for this city, with the time period filled in."""
+    try:
+        known = json.loads(SOURCES_FILE.read_text())
+    except (OSError, ValueError):
+        return []
+    name = city.split(",")[0].strip().lower().removesuffix(" city")
+    return [url.replace("{when}", when.replace(" ", "-")) for url in known.get(name, [])]
 
 
 def date_range(when: str, today: date) -> tuple[date, date]:
@@ -25,6 +50,8 @@ def date_range(when: str, today: date) -> tuple[date, date]:
         return max(today, sunday - timedelta(days=2)), sunday
     if when == "next week":
         return sunday + timedelta(days=1), sunday + timedelta(days=7)
+    if when == "upcoming":
+        return today, today + timedelta(days=90)
     next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
     return today, next_month - timedelta(days=1)
 
@@ -50,20 +77,29 @@ def _day(value) -> date | None:
 class EventTool(FinderTool):
     name = "find_events"
     description = (
-        "Find events and things to do in a city, with dates, venues and links. "
-        "Use this instead of web_search for anything about events."
+        "Find events and things to do in a city, with dates and venues. It reads the usual event sites "
+        "for the city. To check more places, first use web_search to find event listing sites, then give "
+        "the numbers of the good ones in sources. Use this instead of web_search for anything about events."
     )
     args_schema = EventArgs
     active = True
-    max_pages = 5  # several event sites refuse to be read
+    max_items = 20
+    no_links_hint = (
+        "Use web_search to find event listing sites for the city, then call this again with their numbers in sources."
+    )
 
-    def query(self, args):
-        return f"{args.topic} events in {args.city} {args.when}".strip()
+    def links(self, args):
+        found = [url for number in args.sources[:MAX_FOUND_SOURCES] if (url := refs.link(number))]
+        return list(dict.fromkeys([*static_links(args.city, args.when), *found]))
 
     def extract(self, page, url):
         # Event sites describe their events in hidden schema.org blocks
         events = []
-        for block in lxml_html.fromstring(page).xpath('//script[@type="application/ld+json"]/text()'):
+        try:
+            document = lxml_html.fromstring(page.decode("utf-8"))  # without this, accents come out garbled
+        except (UnicodeDecodeError, ValueError):
+            document = lxml_html.fromstring(page)
+        for block in document.xpath('//script[@type="application/ld+json"]/text()'):
             try:
                 data = json.loads(block)
             except ValueError:
@@ -90,10 +126,7 @@ class EventTool(FinderTool):
     def keep(self, item, args):
         first, last = date_range(args.when, date.today())
         item["already_running"] = item["start"] < first
-        # Listing pages mix in other cities. Events with no town given are kept
-        city = args.city.split(",")[0].strip().lower()
-        in_city = not item["town"] or city in item["town"].lower()
-        return in_city and item["start"] <= last and item["end"] >= first
+        return item["start"] <= last and item["end"] >= first
 
     def sort_key(self, item):
         # Things starting in the period come before long-running ones
@@ -106,7 +139,8 @@ class EventTool(FinderTool):
         return when
 
     def line(self, item):
-        return " | ".join(part for part in (item["name"], self._when(item), item["venue"]) if part)
+        parts = (item["name"], self._when(item), item["venue"], item["town"])
+        return " | ".join(part for part in parts if part)
 
     def card(self, item):
         details = ", ".join(part for part in (self._when(item), item["venue"]) if part)
@@ -115,3 +149,22 @@ class EventTool(FinderTool):
     def heading(self, args):
         first, last = date_range(args.when, date.today())
         return f"Events in {args.city} from {first:%a %d %b %Y} to {last:%a %d %b %Y}:"
+
+
+class ReadEventsTool(EventTool):
+    """The same tool, pointed at one page."""
+
+    name = "read_events"
+    description = (
+        "List the events on one web page: a link the user gave, or the number of a web_search result."
+    )
+    args_schema = ReadEventsArgs
+    no_links_hint = "Give the number of a search result, or a full link that starts with http."
+
+    def links(self, args):
+        url = refs.link(args.page)
+        return [url] if url else []
+
+    def heading(self, args):
+        first, last = date_range(args.when, date.today())
+        return f"Events on {site(refs.link(args.page))} from {first:%a %d %b %Y} to {last:%a %d %b %Y}:"

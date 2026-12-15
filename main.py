@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 
+from agent import refs
 from agent.answer import reply_text
 from agent.graph import build_graph
 from agent.mcp import open_mcp_tools
@@ -68,6 +69,7 @@ async def stream_reply(messages: list[dict]):
 
     yield event(Delta(role="assistant"))
     last_id = None  # which message the latest piece belonged to
+    since, said = refs.mark(), []
     try:
         # "messages" mode hands over the model's text as it is being written
         async for message, info in app.state.graph.astream(
@@ -78,9 +80,13 @@ async def stream_reply(messages: list[dict]):
                 # A blank line between one message and the next
                 gap = "\n\n" if last_id and message.id != last_id else ""
                 last_id = message.id
+                said.append(gap + message.content)
                 yield event(Delta(content=gap + message.content))
     except Exception as error:
         yield event(Delta(content=f"The agent hit an error: {error}"))
+    footer = refs.sources_footer("".join(said), since)
+    if footer:
+        yield event(Delta(content=footer))
     yield event(Delta(), finish_reason="stop")
     yield "data: [DONE]\n\n"
 
@@ -92,8 +98,10 @@ async def chat_completions(request: ChatRequest):
         return StreamingResponse(stream_reply(messages), media_type="text/event-stream")
 
     # Run the graph; it returns the final state, with the reply added last
+    since = refs.mark()
     result = await app.state.graph.ainvoke({"messages": messages})
     reply = reply_text(result["messages"])
+    reply += refs.sources_footer(reply, since)
 
     return ChatResponse(
         id=f"chatcmpl-{uuid.uuid4().hex}",

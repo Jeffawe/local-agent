@@ -1,0 +1,4 @@
+{
+  "new york": ["https://www.eventbrite.com/d/ny--new-york/events--{when}/"],
+  "toronto": ["https://www.eventbrite.ca/d/canada--toronto/events--{when}/"]
+}

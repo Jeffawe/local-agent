@@ -23,6 +23,7 @@ llm = ChatOllama(model=MODEL, reasoning=False, num_ctx=8192)
 SYSTEM_PROMPT = """You are a helpful assistant with tools.
 - When you search, prefer official sources. Snippets can be out of date, so open the page with read_page before stating versions, dates or prices.
 - File tools work inside your own folder. Give paths such as notes.txt, with no folder in front.
+- Search results are numbered. Refer to a result by its number in square brackets, like [2], and never write out links: they are added for you. To open a result, give its number to read_page.
 - After saving or scheduling something, confirm it in one or two sentences."""
 
 city = os.getenv("USER_LOCATION")

@@ -6,6 +6,7 @@ from pathlib import Path
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from agent import refs
 from agent.answer import reply_text
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -33,6 +34,7 @@ def start(graph):
 async def run_task(prompt: str, task_id: str = ""):
     """Called by the scheduler when a task is due."""
     message = f"This is a scheduled task. Do it now: {prompt}"
+    since = refs.mark()
     try:
         state = await asyncio.wait_for(
             _graph.ainvoke(
@@ -42,6 +44,7 @@ async def run_task(prompt: str, task_id: str = ""):
             timeout=600,
         )
         result = reply_text(state["messages"])
+        result += refs.sources_footer(result, since)
     except Exception as error:
         result = f"FAILED: {type(error).__name__}: {error}"
 

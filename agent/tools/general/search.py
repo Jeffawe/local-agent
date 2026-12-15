@@ -4,10 +4,14 @@ Set SEARCH_PROVIDER in .env to "ddg" (default, no key), "tavily" or "brave".
 Other tools can call search() to get the results as plain data.
 """
 import os
+import time
+from urllib.parse import urlparse
 
 import httpx
 from ddgs import DDGS
 from langchain_core.tools import tool
+
+from agent import refs
 
 MAX_RESULTS = 5
 MAX_SNIPPET = 300  # characters per result, so a search stays small to read
@@ -17,7 +21,9 @@ def _ddg(query: str) -> list[dict]:
     # ddgs asks different engines, and some return broken partial links,
     # so drop those and try again if nothing usable is left
     error = None
-    for _ in range(3):
+    for attempt in range(3):
+        if attempt:
+            time.sleep(1)  # rapid repeat searches are what make it return nothing
         try:
             region = os.getenv("SEARCH_REGION", "us-en")  # country and language
             results = DDGS().text(query, region=region, max_results=8)
@@ -73,7 +79,20 @@ def search(query: str, provider: str = "") -> list[dict]:
     provider = provider or os.getenv("SEARCH_PROVIDER") or "ddg"
     if provider not in PROVIDERS:
         raise ValueError(f"unknown search provider {provider}")
-    results = PROVIDERS[provider](query)[:MAX_RESULTS]
+    try:
+        results = PROVIDERS[provider](query)
+        error = None
+    except Exception as exception:
+        results, error = [], exception
+    # still nothing: use Tavily as a backup, if there is a key for it
+    if not results and provider != "tavily" and os.getenv("TAVILY_API_KEY"):
+        try:
+            results, error = _tavily(query), None
+        except Exception as exception:
+            error = exception
+    if error and not results:
+        raise error
+    results = results[:MAX_RESULTS]
     for result in results:
         result["snippet"] = " ".join(result["snippet"].split())[:MAX_SNIPPET]
     return results
@@ -83,14 +102,25 @@ def format_results(results: list[dict]) -> str:
     return "\n\n".join(f"{r['title']}\n{r['url']}\n{r['snippet']}" for r in results)
 
 
+def numbered_results(results: list[dict]) -> str:
+    """Each result gets a number and only its site name. The code keeps the link."""
+    parts = []
+    for r in results:
+        site = urlparse(r["url"]).netloc.removeprefix("www.")
+        number = refs.add(short=f"{site} | {r['title']}", full=f"[{r['title']}]({r['url']})", data=r["url"], kind="source")
+        parts.append(f"[{number}] {site} | {r['title']}\n{r['snippet']}")
+    return "\n\n".join(parts)
+
+
 @tool
 def web_search(query: str) -> str:
-    """Search the web. Returns titles, links and short snippets.
-    Snippets may be old or incomplete: use read_page on a link for details."""
+    """Search the web. Returns numbered results with the site, title and a short snippet.
+    Snippets may be old or incomplete: give a result's number to read_page for details.
+    In your answer, cite a result by its number, like [2]."""
     try:
         results = search(query)
     except KeyError as missing:
         return f"Search failed: {missing.args[0]} is not set in .env"
     except Exception as error:
         return f"Search failed: {error}"
-    return format_results(results) or "No results found."
+    return numbered_results(results) or "No results found. Try different words, or tell the user nothing was found."

@@ -1,40 +1,45 @@
 """Base class for tools that find one kind of thing on the web.
 
 The steps are the same every time, and run in code, not in the model:
-    search -> read the top pages -> pull out items -> filter -> short list
-The model sees a numbered short list and only picks numbers. The full cards,
+    get the links -> read the pages -> pull out items -> filter -> numbered list
+The model sees the numbered short list and only picks numbers. The full cards,
 with their links, are kept by the code and shown by the graph's "answer" step.
-A new tool only says what differs: what to search, and what an item is.
+A new tool only says what differs: which links to read, and what an item is.
 """
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlparse
 
 from pydantic import BaseModel
 
-from agent import cards
+from agent import refs
 from agent.tools.general.page import download
-from agent.tools.general.search import search
 from agent.tools.specific.base import SpecificTool
 
 # Tells the model how to fill in the forced reply (see agent/answer.py)
 INSTRUCTION = (
     "Pick the numbers of the items worth showing and add a one sentence comment. "
-    "The items are shown to the user for you. In \"next\", name the tool you still have to call "
-    "to finish the user's request, or \"none\" if showing the items finishes it."
+    "The items are shown to the user for you. In \"next\", use \"none\" unless the user also asked for "
+    "something else, such as saving or scheduling, and then name the tool for it. Do not offer more details."
 )
+
+
+def site(url: str) -> str:
+    return urlparse(url).netloc.removeprefix("www.")
 
 
 class FinderTool(SpecificTool):
     response_format = "content_and_artifact"
     # Limits, so that the result stays small
-    max_pages = 4
     max_items = 10
+    # Told to the model when there is nothing to read
+    no_links_hint = ""
 
     # --- each tool writes these ---
 
     @abstractmethod
-    def query(self, args: BaseModel) -> str:
-        """What to search the web for."""
+    def links(self, args: BaseModel) -> list[str]:
+        """The pages to read."""
 
     @abstractmethod
     def extract(self, page: bytes, url: str) -> list[dict]:
@@ -61,39 +66,45 @@ class FinderTool(SpecificTool):
 
     # --- shared by every tool ---
 
-    def _items_from(self, url: str) -> list[dict]:
+    def _items_from(self, url: str) -> list[dict] | None:
         try:
             return self.extract(download(url), url)
         except Exception:
-            return []  # one bad page should not stop the others
+            return None  # one bad page should not stop the others
 
     def run(self, **kwargs) -> tuple[str, dict | None]:
         args = self.args_schema(**kwargs)
         try:
-            links = [result["url"] for result in search(self.query(args))]
+            links = self.links(args)
         except Exception as error:
-            return f"Search failed: {error}", None
-        links = links[: self.max_pages]
+            return f"Could not get the pages to read: {error}", None
+        if not links:
+            return f"There are no pages to read. {self.no_links_hint}".strip(), None
 
         with ThreadPoolExecutor() as pool:  # reads the pages at the same time
             pages = list(pool.map(self._items_from, links))
+        # So that the model can tell which sites worked
+        sites = ", ".join(
+            f"{site(link)} ({'could not be read' if page is None else f'{len(page)} found'})"
+            for link, page in zip(links, pages)
+        )
 
         found = {}  # keyed by the line itself, which removes duplicates
         for items in pages:
-            for item in items:
+            for item in items or []:
                 if self.keep(item, args):
                     found.setdefault(self.line(item), item)
 
         lines = sorted(found, key=lambda line: self.sort_key(found[line]))
         if not lines:
-            return "Nothing found. Pages checked:\n" + "\n".join(links), None
+            return f"Nothing found. Pages checked: {sites}", None
 
         heading = self.heading(args)
         full, numbered = {}, []
         for line in lines[: self.max_items]:
             card = self.card(found[line])
-            number = cards.add(card)
+            number = refs.add(short=line, full=card, kind="item")
             numbered.append(f"[{number}] {line}")
             full[number] = card
-        content = "\n".join([heading, *numbered, "", INSTRUCTION])
+        content = "\n".join([heading, f"Pages read: {sites}", *numbered, "", INSTRUCTION])
         return content, {"heading": heading, "cards": full}

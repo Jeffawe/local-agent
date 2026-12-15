@@ -3,7 +3,7 @@ from pathlib import Path
 
 from langchain_core.tools import tool
 
-from agent import cards
+from agent import refs
 
 # The same folder the file reading tools use
 WORKSPACE = Path(__file__).resolve().parents[3] / "workspace"
@@ -19,14 +19,13 @@ def _write(filename: str, content: str) -> str:
 
 
 @tool
-def save_items(filename: str, numbers: list[int] | None = None) -> str:
-    """Save found items, such as events, to a file. The items are written for you.
+def save_items(filename: str) -> str:
+    """Save the items just shown to the user, such as events, to a file. They are written for you.
 
     Args:
         filename: A name such as events.txt
-        numbers: Leave out to save the items just shown. Otherwise the item numbers to save.
     """
-    text = cards.as_text(numbers)
+    text = refs.as_text()
     if not text:
         return "There are no items to save. Find some first."
     return _write(filename, text)

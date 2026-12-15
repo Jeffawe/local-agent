@@ -3,7 +3,7 @@ import json
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from agent import cards as shelf
+from agent import refs
 
 
 def latest_results(messages) -> list[dict]:
@@ -54,7 +54,7 @@ async def answer_with_cards(model, messages, results, tool_names) -> tuple[AIMes
 
     picks = picks or list(cards)  # never answer with nothing
     heading = "\n".join(result["heading"] for result in results)
-    shelf.remember_shown(heading, picks)  # for save_items
+    refs.remember_shown(heading, picks)  # for save_items
     listed = "\n".join(f"- {cards[number]}" for number in picks)
     text = "\n\n".join(part for part in (heading, listed, comment) if part)
     return AIMessage(text), next_tool
