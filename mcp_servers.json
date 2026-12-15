@@ -1,0 +1,8 @@
+{
+  "filesystem": {
+    "transport": "stdio",
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-filesystem@2.4.3", "./workspace"],
+    "only": ["read_text_file", "list_directory"]
+  }
+}

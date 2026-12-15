@@ -1,1 +1,61 @@
 # local-agent
+
+A small agent that runs on your own machine: a local model (Ollama) that can use tools, connect to MCP servers and run scheduled tasks. It is built with FastAPI and LangGraph and exposes an OpenAI-style API, so any chat app can talk to it. [Open WebUI](https://github.com/open-webui/open-webui) is the one set up here.
+
+## How it works
+
+```
+chat app → FastAPI → LangGraph:  model ⇄ tools
+                                   └→ answer (when a tool found items)
+```
+
+- The **model** decides which tool to call. It is `qwen3:8b` by default, set in `agent/graph.py`.
+- **Finder tools** (such as `find_events`) search, read pages and pull out items in code. The model only sees a short numbered list and picks the numbers worth showing. The code then prints the full details and links, so the model never retypes them. That keeps replies fast on a CPU.
+- **MCP servers** are listed in `mcp_servers.json`. Above ten MCP tools, a `load_tool` menu loads them on request.
+- **Scheduled tasks** are saved in `data/` and survive a restart. The model can create, list and cancel them.
+
+## Setup
+
+You need Python, [Ollama](https://ollama.com), Node (for the filesystem MCP server) and Podman (for Open WebUI).
+
+```bash
+python -m venv venv
+venv/bin/pip install -r requirements.txt
+ollama pull qwen3:8b
+cp .env.example .env     # then fill in what you want
+```
+
+Settings in `.env`: `USER_LOCATION` (your city), `SEARCH_REGION`, `SEARCH_PROVIDER` (`ddg`, `tavily` or `brave`) and the search keys. `.env` is never committed.
+
+## Run
+
+```bash
+ollama serve
+venv/bin/uvicorn main:app --port 8000
+./openwebui.sh          # then open http://127.0.0.1:3000
+```
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `get_current_time` | the date and time |
+| `web_search`, `read_page` | search the web, read one page |
+| `find_events` | events in a city, with dates and links |
+| `save_items`, `save_file` | write found items, or your own text, to `workspace/` |
+| `schedule_task`, `list_tasks`, `cancel_task`, `get_task_results` | scheduled tasks |
+| filesystem MCP | read files and list folders in `workspace/` |
+
+The agent's file tools can only reach the `workspace/` folder.
+
+## Adding tools
+
+- **General tool:** add a `@tool` function under `agent/tools/general/` and list it in that folder's `__init__.py`.
+- **Specific tool:** add a file under `agent/tools/specific/` with a class that extends `FinderTool` (writes `query`, `extract`, `line` and `card`) or `SpecificTool`. It is found automatically. Set `active = False` to switch it off.
+- **MCP server:** add it to `mcp_servers.json`. Keep keys in `.env` and name them with `env_from`.
+
+## Limits
+
+- Runs slowly on a CPU, mostly while the model writes. A request that finds and saves events took about a minute and a quarter in testing.
+- After a finder tool returns items, the reply ends there unless the model names one more tool to call.
+- With more than ten MCP tools, `qwen3:8b` did not use the `load_tool` menu reliably.

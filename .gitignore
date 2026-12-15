@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+.env
+workspace/
+data/
+CLAUDE.md
+.claude/
+*.db
+*.log
