@@ -1,20 +1,13 @@
 """After a tool returns items: the model only picks their numbers (forced JSON), or cites them, and the code shows them."""
 import json
-import os
 
 from langchain_core.messages import AIMessage, ToolMessage
 
 from agent import refs
-from agent.models import force_json
+from agent.models import add_tags, force_json, note
 
 
-def mode() -> str:
-    """"forced": after a tool returns items, the model fills in a forced JSON reply (picks and next).
-    "free": the model writes its own reply and cites items like [4]; the code fills them in."""
-    return "free" if os.getenv("ANSWER_MODE", "forced").lower() == "free" else "forced"
-
-
-# Added to what a tool returns, to tell the model how to reply
+# Added to the request when a tool has returned items, to tell the model how to reply
 FORCED_INSTRUCTION = (
     "Pick the numbers of the items worth showing and add a one sentence comment. "
     "The items are shown to the user for you. In \"next\", use \"none\" unless the user also asked for "
@@ -28,8 +21,8 @@ FREE_INSTRUCTION = (
 )
 
 
-def instruction() -> str:
-    return FREE_INSTRUCTION if mode() == "free" else FORCED_INSTRUCTION
+def pick_note(model, answer_mode: str):
+    return note(model, FREE_INSTRUCTION if answer_mode == "free" else FORCED_INSTRUCTION)
 
 
 def latest_results(messages) -> list[dict]:
@@ -67,7 +60,7 @@ async def answer_with_cards(model, messages, results, tool_names) -> tuple[AIMes
     """Returns the finished reply, and the tool still needed ("none" if done)."""
     cards = {number: card for result in results for number, card in result["cards"].items()}
     # "nostream" keeps the raw JSON out of the streamed reply
-    forced = force_json(model, pick_schema(list(cards), tool_names)).with_config(tags=["nostream"])
+    forced = add_tags(force_json(model, pick_schema(list(cards), tool_names)), "nostream")
     reply = await forced.ainvoke(messages)
 
     try:
@@ -86,9 +79,6 @@ async def answer_with_cards(model, messages, results, tool_names) -> tuple[AIMes
     return AIMessage(text), next_tool
 
 
-def next_step_note(tool_name: str) -> ToolMessage:
+def next_step_note(model, tool_name: str):
     """Sent with one request only. Without it the model may think it has finished."""
-    # Not a HumanMessage: the model's template adds "/no_think" to the last user message
-    # only, so a new one changes the earlier text and Ollama has to read it all again
-    note = f"The items above have been shown to the user. Now call {tool_name} to finish the request. Do not retype the items."
-    return ToolMessage(note, tool_call_id="next-step")
+    return note(model, f"The items above have been shown to the user. Now call {tool_name} to finish the request. Do not retype the items.")

@@ -13,7 +13,6 @@ from urllib.parse import urlparse
 from pydantic import BaseModel
 
 from agent import refs
-from agent.picks import instruction
 from agent.tools.general.page import download
 from agent.tools.specific.base import SpecificTool
 
@@ -111,5 +110,5 @@ class FinderTool(SpecificTool):
             numbered.append(f"[{number}] {line}")
             full[number] = card
         refs.set_heading(heading)
-        content = "\n".join([heading, f"Pages read: {sites}", *numbered, "", instruction()])
+        content = "\n".join([heading, f"Pages read: {sites}", *numbered])
         return content, {"heading": heading, "cards": full}

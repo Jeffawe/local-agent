@@ -108,13 +108,12 @@ def remember_shown(heading: str, numbers: list[int]):
     _last_shown.shown_heading, _last_shown.shown = heading, numbers
 
 
-def as_text(numbers: list[int] | None = None) -> str:
-    """The full form of these items, or else of the ones shown in this request, or else
-    of the ones shown last by any request. Empty if there are none."""
+def as_text() -> str:
+    """The full form of the items shown in this request, or else of the ones shown last by
+    any request. Empty if there are none."""
     request = _current()
     shown = request if request.shown else _last_shown
-    chosen = [n for n in numbers or [] if (ref := get(n)) and ref.kind == "item"] or shown.shown
-    listed = "\n".join(f"- {_refs[n].full}" for n in chosen if n in _refs)
+    listed = "\n".join(f"- {_refs[n].full}" for n in shown.shown if n in _refs)
     if not listed:
         return ""
     return f"{shown.shown_heading}\n\n{listed}\n".lstrip()

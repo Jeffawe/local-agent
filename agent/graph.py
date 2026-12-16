@@ -7,9 +7,9 @@ from langchain_core.messages import AIMessage, SystemMessage
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
-from agent.models import get_model
+from agent.models import add_tags, answer_mode, route
 from agent import refs
-from agent.picks import answer_with_cards, mode, latest_results, next_step_note
+from agent.picks import answer_with_cards, latest_results, next_step_note, pick_note
 from agent.tools.loader import make_load_tool
 
 load_dotenv()  # reads your private settings from .env
@@ -65,23 +65,29 @@ def build_graph(tools, mcp_tools=(), menu=None, roles=("main", "answer"), extra_
         if any(t.name == "delegate" for t in active):
             prompt += DELEGATE_PROMPT
         messages = [SystemMessage(prompt), *state["messages"]]
-        return get_model(role).bind_tools(active), messages, [t.name for t in active]
+        chosen = route(role, messages)  # the model router decides which model, and how to work with it
+        # The tags are for the call log
+        model = chosen.model.bind_tools(active).with_config(tags=[f"role:{role}", f"model:{chosen.profile.model}"])
+        return model, messages, [t.name for t in active], chosen.profile
 
     # A node: takes the current state, returns what to change in it
     async def call_model(state: AgentState):
         results = latest_results(state["messages"])  # items that a tool has just returned
         # The reply that picks the items is its own role, so the router can give it another model
-        model, messages, names = prepare(state, roles[1] if results else roles[0])
+        model, messages, names, profile = prepare(state, roles[1] if results else roles[0])
+        how = answer_mode(profile)
         update = {}
 
         # Straight after the picking reply, say what is left to do
         next_tool = state.get("next_tool", "none")
         last = state["messages"][-1]
         if next_tool != "none" and isinstance(last, AIMessage) and not last.tool_calls:
-            messages.append(next_step_note(next_tool))
+            messages.append(next_step_note(model, next_tool))
             update["next_tool"] = "none"  # used up, so the request can end after this turn
 
-        if results and mode() == "forced":
+        if results:
+            messages.append(pick_note(model, how))  # how to reply with the items
+        if results and how == "forced":
             # Forced reply: the model only picks numbers, and the code shows the items.
             # One hand-back per request, so that it cannot go round in circles
             reply, next_tool = await answer_with_cards(model, messages, results, [] if "next_tool" in state else names)
@@ -90,7 +96,7 @@ def build_graph(tools, mcp_tools=(), menu=None, roles=("main", "answer"), extra_
         if results:
             # Free mode: the model writes its own reply and cites items like [4].
             # Its text is kept from the stream, so that the items can be filled in first
-            model = model.with_config(tags=["nostream"])
+            model = add_tags(model, "nostream")
         reply = await model.ainvoke(messages)
         if results and not reply.tool_calls:
             reply = AIMessage(refs.render(reply.content))
