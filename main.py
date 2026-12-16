@@ -68,7 +68,8 @@ async def stream_reply(messages: list[dict]):
 
     yield event(Delta(role="assistant"))
     last_id = None  # which message the latest piece belonged to
-    since, said = refs.mark(), []
+    refs.begin()
+    said = []
     try:
         # "messages" mode hands over the model's text as it is being written
         async for message, info in app.state.graph.astream(
@@ -83,7 +84,7 @@ async def stream_reply(messages: list[dict]):
                 yield event(Delta(content=gap + message.content))
     except Exception as error:
         yield event(Delta(content=f"The agent hit an error: {error}"))
-    footer = refs.sources_footer("".join(said), since)
+    footer = refs.sources_footer("".join(said))
     if footer:
         yield event(Delta(content=footer))
     yield event(Delta(), finish_reason="stop")
@@ -97,10 +98,10 @@ async def chat_completions(request: ChatRequest):
         return StreamingResponse(stream_reply(messages), media_type="text/event-stream")
 
     # Run the graph; it returns the final state, with the reply added last
-    since = refs.mark()
+    refs.begin()
     result = await app.state.graph.ainvoke({"messages": messages})
     reply = refs.reply_text(result["messages"])
-    reply += refs.sources_footer(reply, since)
+    reply += refs.sources_footer(reply)
 
     return ChatResponse(
         id=f"chatcmpl-{uuid.uuid4().hex}",

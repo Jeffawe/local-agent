@@ -5,11 +5,16 @@ A tool registers a thing with two forms:
     full   what the user should see     "[Download Python](https://python.org/downloads)"
     data   what other tools can use     the web address, for read_page
 The model then says "3" or "[3]" and the code puts the full form back.
-Numbers never repeat, so things from different tools cannot clash.
+Numbers never repeat, so things from different tools and requests cannot clash.
 Kept in memory, so it is emptied when the app restarts.
+
+What belongs to one request (which numbers it made, which pages it opened, what it showed)
+is kept apart in a Request, so that requests running at the same time do not mix.
+Sub-agents of a request share its Request.
 """
 import re
-from dataclasses import dataclass
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 
 from langchain_core.messages import AIMessage, HumanMessage
 
@@ -24,17 +29,40 @@ class Ref:
     kind: str = ""  # "item" for found things such as events, "source" for web pages
 
 
+@dataclass
+class Request:
+    made: set[int] = field(default_factory=set)  # the numbers this request registered
+    opened: list[int] = field(default_factory=list)  # sources the model read, in order
+    heading: str = ""  # the heading of the items found last
+    shown_heading: str = ""  # the items the user was shown last, for save_items
+    shown: list[int] = field(default_factory=list)
+
+
 _refs: dict[int, Ref] = {}
 _last = 0
-_opened: list[int] = []  # sources the model read, in order
-_heading = ""  # the heading of the items found last
-_shown = {"heading": "", "numbers": []}  # the items the user was shown last
+# What was shown last by any request. A follow-up such as "save those" is a new request,
+# so save_items falls back to this when its own request has shown nothing
+_last_shown = Request()
+_request: ContextVar[Request | None] = ContextVar("request", default=None)
+
+
+def begin() -> Request:
+    """Call when a request starts. Tasks and threads started afterwards share this Request."""
+    request = Request()
+    _request.set(request)
+    return request
+
+
+def _current() -> Request:
+    # Without begin() (a script, a test) one Request lasts for the whole run
+    return _request.get() or begin()
 
 
 def add(short: str, full: str, data: str = "", kind: str = "") -> int:
     global _last
     _last += 1
     _refs[_last] = Ref(short, full, data, kind)
+    _current().made.add(_last)
     if len(_refs) > MAX_KEPT:
         del _refs[next(iter(_refs))]  # a dict keeps its order, so this is the oldest
     return _last
@@ -54,23 +82,20 @@ def link(reference, opened: bool = False) -> str | None:
         if not (ref and ref.kind == "source"):
             return None
         if opened:
-            _opened.append(int(text))
-            del _opened[:-100]
+            opened = _current().opened
+            opened.append(int(text))
+            del opened[:-100]
         return ref.data
     return text if text.startswith(("http://", "https://")) else None
 
 
-def mark() -> int:
-    """Call when a request starts. Only numbers made after this belong to the request."""
-    return _last
-
-
-def sources_footer(text: str, since: int) -> str:
+def sources_footer(text: str) -> str:
     """The Sources list for a reply: what it cites as [3], and every page the model opened."""
+    request = _current()
     cited = [int(n) for n in re.findall(r"\[(\d+)\]", text)]
     numbers = dict.fromkeys(
-        n for n in [*cited, *_opened]
-        if n > since and (ref := _refs.get(n)) and ref.kind == "source"
+        n for n in [*cited, *request.opened]
+        if n in request.made and (ref := _refs.get(n)) and ref.kind == "source"
     )
     if not numbers:
         return ""
@@ -78,27 +103,32 @@ def sources_footer(text: str, since: int) -> str:
 
 
 def remember_shown(heading: str, numbers: list[int]):
-    _shown.update(heading=heading, numbers=numbers)
+    request = _current()
+    request.shown_heading, request.shown = heading, numbers
+    _last_shown.shown_heading, _last_shown.shown = heading, numbers
 
 
 def as_text(numbers: list[int] | None = None) -> str:
-    """The full form of these items, or else of the ones shown last. Empty if there are none."""
-    chosen = [n for n in numbers or [] if (ref := get(n)) and ref.kind == "item"] or _shown["numbers"]
-    if not chosen:
-        return ""
+    """The full form of these items, or else of the ones shown in this request, or else
+    of the ones shown last by any request. Empty if there are none."""
+    request = _current()
+    shown = request if request.shown else _last_shown
+    chosen = [n for n in numbers or [] if (ref := get(n)) and ref.kind == "item"] or shown.shown
     listed = "\n".join(f"- {_refs[n].full}" for n in chosen if n in _refs)
-    return f"{_shown['heading']}\n\n{listed}\n".lstrip()
+    if not listed:
+        return ""
+    return f"{shown.shown_heading}\n\n{listed}\n".lstrip()
 
 
 def set_heading(heading: str):
-    global _heading
-    _heading = heading
+    _current().heading = heading
 
 
 def render(text: str) -> str:
     """Fills in the items the model cited, like [4] or [4, 7], with their full form.
     Sources stay as they are (sources_footer deals with them) and unknown numbers are left alone."""
     seen = []
+    heading = _current().heading
 
     def expand(match):
         parts = []
@@ -119,8 +149,8 @@ def render(text: str) -> str:
         out = re.sub(rf"(?m)^(.*\)) +{re.escape(name)}[ \t]*$", r"\1", out)
     if seen:
         out = re.sub(r"^[ \t]*[-*][ \t]*\n", "", out, flags=re.M)  # a bullet left empty by a repeat
-        remember_shown(_heading, seen)  # for save_items
-        out = f"{_heading}\n\n{out}" if _heading and _heading not in out else out
+        remember_shown(heading, seen)  # for save_items
+        out = f"{heading}\n\n{out}" if heading and heading not in out else out
     return out
 
 
