@@ -67,7 +67,7 @@ def build_graph(tools, mcp_tools=(), menu=None, roles=("main", "answer"), extra_
         messages = [SystemMessage(prompt), *state["messages"]]
         chosen = route(role, messages)  # the model router decides which model, and how to work with it
         # The tags are for the call log
-        model = chosen.model.bind_tools(active).with_config(tags=[f"role:{role}", f"model:{chosen.profile.model}"])
+        model = chosen.model.bind_tools(active).with_config(tags=[f"role:{role}", f"model:{chosen.profile.id}"])
         return model, messages, [t.name for t in active], chosen.profile
 
     # A node: takes the current state, returns what to change in it

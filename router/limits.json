@@ -1,0 +1,8 @@
+{
+  "soft": 0.8,
+  "providers": {
+    "groq": {"day_usd": 1.0, "month_usd": 10.0},
+    "openrouter": {"day_usd": 1.0, "month_usd": 10.0}
+  },
+  "models": {}
+}

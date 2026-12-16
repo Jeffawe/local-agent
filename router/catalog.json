@@ -1,0 +1,13 @@
+{
+  "models": [
+    {"id": "local/qwen3-8b", "provider": "ollama", "model": "qwen3:8b",
+     "price_in": 0, "price_out": 0, "answer_mode": "forced"},
+    {"id": "groq/gpt-oss-120b", "provider": "groq", "model": "openai/gpt-oss-120b",
+     "price_in": 0.15, "price_out": 0.60, "answer_mode": "free"},
+    {"id": "groq/qwen3-32b", "provider": "groq", "model": "qwen/qwen3-32b",
+     "price_in": 0.29, "price_out": 0.59, "answer_mode": "free"}
+  ],
+  "roles": {
+    "default": ["local/qwen3-8b"]
+  }
+}
