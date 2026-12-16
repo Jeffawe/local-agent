@@ -1,13 +1,76 @@
 {
-  "models": [
-    {"id": "local/qwen3-8b", "provider": "ollama", "model": "qwen3:8b",
-     "price_in": 0, "price_out": 0, "answer_mode": "forced"},
-    {"id": "groq/gpt-oss-120b", "provider": "groq", "model": "openai/gpt-oss-120b",
-     "price_in": 0.15, "price_out": 0.60, "answer_mode": "free"},
-    {"id": "groq/qwen3-32b", "provider": "groq", "model": "qwen/qwen3-32b",
-     "price_in": 0.29, "price_out": 0.59, "answer_mode": "free"}
-  ],
-  "roles": {
-    "default": ["local/qwen3-8b"]
+ "models": [
+  {
+   "id": "local/qwen3-8b",
+   "provider": "ollama",
+   "model": "qwen3:8b",
+   "price_in": 0,
+   "price_out": 0,
+   "answer_mode": "forced"
+  },
+  {
+   "id": "groq/gpt-oss-120b",
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "price_in": 0.15,
+   "price_out": 0.6,
+   "answer_mode": "free",
+   "note": "price from search results: check console.groq.com"
+  },
+  {
+   "id": "groq/gpt-oss-20b",
+   "provider": "groq",
+   "model": "openai/gpt-oss-20b",
+   "price_in": 0.075,
+   "price_out": 0.3,
+   "answer_mode": "free",
+   "note": "price from memory: check console.groq.com"
+  },
+  {
+   "id": "groq/qwen3.8-27b",
+   "provider": "groq",
+   "model": "qwen/qwen3.8-27b",
+   "price_in": 0.8,
+   "price_out": 4.0,
+   "answer_mode": "free",
+   "note": "price from search results (preview?): check console.groq.com"
+  },
+  {
+   "id": "openrouter/qwen3-32b",
+   "provider": "openrouter",
+   "model": "qwen/qwen3-32b",
+   "price_in": 0.08,
+   "price_out": 0.28,
+   "answer_mode": "free"
+  },
+  {
+   "id": "openrouter/qwen3-30b-a3b",
+   "provider": "openrouter",
+   "model": "qwen/qwen3-30b-a3b-instruct-2507",
+   "price_in": 0.1,
+   "price_out": 0.3,
+   "answer_mode": "free"
+  },
+  {
+   "id": "openrouter/gpt-oss-120b",
+   "provider": "openrouter",
+   "model": "openai/gpt-oss-120b",
+   "price_in": 0.09,
+   "price_out": 0.36,
+   "answer_mode": "free"
+  },
+  {
+   "id": "openrouter/deepseek-v4-flash",
+   "provider": "openrouter",
+   "model": "deepseek/deepseek-v4-flash",
+   "price_in": 0.09,
+   "price_out": 0.18,
+   "answer_mode": "free"
   }
+ ],
+ "roles": {
+  "default": [
+   "local/qwen3-8b"
+  ]
+ }
 }

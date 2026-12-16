@@ -1,5 +1,6 @@
 """Picks the model for a call: the candidates for the role, run through the checks."""
 import logging
+import os
 from dataclasses import dataclass, field
 
 from router import ledger
@@ -24,6 +25,13 @@ def choose(role: str, chars: int = 0) -> Choice:
     catalog = ledger.load_catalog()
     by_id = {m["id"]: m for m in catalog["models"]}
     wanted = catalog["roles"].get(role) or catalog["roles"]["default"]
+    # For testing one model: ROUTER_FORCE=groq/gpt-oss-120b in .env puts it first for every role.
+    # The checks still apply, so a model over its cap is skipped
+    pinned = os.getenv("ROUTER_FORCE", "")
+    if pinned:
+        if pinned not in by_id:
+            raise RuntimeError(f"ROUTER_FORCE={pinned} is not in router/catalog.json")
+        wanted = [pinned, *[m for m in wanted if m != pinned]]
 
     allowed, avoided, notes = [], [], []
     for model_id in wanted:

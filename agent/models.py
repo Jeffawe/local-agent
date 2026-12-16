@@ -1,17 +1,21 @@
 """Which model makes each call: the model router.
 
-route(role, messages) is asked before every model call. It returns the model and a
+routes(role, messages) is asked before every model call. It returns the models to try, in order,
+each with a
 profile that says how to work with it. The picking is done by the router/ folder
 (its catalog of models and its checks, such as cost). This file builds the clients.
 Providers that can be picked: ollama, groq, openrouter.
 Every model call is written to the ledger (router/ledger.py): role, model, seconds, tokens, cost.
 """
+import asyncio
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass
 from functools import cache
 
+import httpx
 from dotenv import load_dotenv
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import HumanMessage, ToolMessage
@@ -22,6 +26,8 @@ from router import ledger
 from router.pick import choose
 
 load_dotenv()
+
+CALLS_LOG = logging.getLogger("agent.calls")
 
 
 @dataclass(frozen=True)
@@ -58,10 +64,15 @@ OPENAI_STYLE = {
 }
 
 
-def choice(role: str, request: RequestInfo) -> Profile:
-    """Asks the router/ folder which model to use for this call."""
+def choices(role: str, request: RequestInfo) -> list[Profile]:
+    """Asks the router/ folder which models to use for this call: the first choice, then
+    the ones to try if it fails."""
     picked = choose(role, request.chars)
-    return Profile(f"{picked.provider}:{picked.model}", picked.answer_mode, picked.id)
+    profiles = []
+    for model_id in [picked.id, *picked.fallbacks]:
+        entry = ledger.find_model(model_id)
+        profiles.append(Profile(f"{entry['provider']}:{entry['model']}", entry["answer_mode"], entry["id"]))
+    return profiles
 
 
 @cache  # one client per setting, so each role does not rebuild it
@@ -78,13 +89,71 @@ def _build(setting: str):
         key = os.getenv(key_name)
         if not key:
             raise ValueError(f"{key_name} is not set in .env (needed for {setting})")
-        return ChatOpenAI(model=name, base_url=base_url, api_key=key, callbacks=[CALLS])
+        # max_retries=0: retrying is done by run_with_fallback, so that each try is in the ledger
+        return ChatOpenAI(model=name, base_url=base_url, api_key=key, max_retries=0, callbacks=[CALLS])
     raise ValueError(f'Unknown provider "{provider}". Use ollama, groq or openrouter.')
 
 
-def route(role: str, messages=()) -> Route:
-    profile = choice(role, measure(messages))
-    return Route(_build(profile.model), profile)
+def routes(role: str, messages=()) -> list[Route]:
+    """The models to try for this call, in order. The first is the router's choice.
+    A model that cannot be built (for example, no key in .env) is left out, so the next
+    one is used. Only when none can be built is the error raised."""
+    found, first_error = [], None
+    for profile in choices(role, measure(messages)):
+        try:
+            found.append(Route(_build(profile.model), profile))
+        except ValueError as error:
+            first_error = first_error or error
+            CALLS_LOG.warning("%s left out: %s", profile.id, error)
+    if not found:
+        raise first_error
+    return found
+
+
+MAX_TRIES = 3  # tries on one model before the next one
+MAX_WAIT = 10.0  # seconds. A rate limit that asks for longer means: use another model
+BACKOFF = 1.0  # seconds, times the try number, for a server error or a time-out
+SLACK = 0.2  # seconds added to the wait a provider asks for
+
+
+def retry_wait(error: Exception, tries: int) -> float | None:
+    """Seconds to wait before trying the same model again, or None if another model is better."""
+    status = getattr(error, "status_code", None)
+    if status == 429:
+        headers = getattr(getattr(error, "response", None), "headers", None)
+        text = str(error)
+        if headers is not None and headers.get("retry-after"):
+            wait = float(headers["retry-after"])
+        elif found := re.search(r"try again in ([\d.]+)\s*(ms|s)", text):
+            wait = float(found.group(1)) / (1000 if found.group(2) == "ms" else 1)
+        else:
+            wait = BACKOFF * (tries + 1)
+        return wait + SLACK if wait <= MAX_WAIT else None
+    transient = (status is not None and status >= 500) or status == 408
+    transient = transient or isinstance(error, (TimeoutError, ConnectionError, httpx.TransportError))
+    transient = transient or type(error).__name__ in ("APITimeoutError", "APIConnectionError")
+    return BACKOFF * (tries + 1) if transient else None
+
+
+async def run_with_fallback(candidates: list[Route], attempt):
+    """attempt(route) makes one model call. A model that is rate limited or having a bad moment
+    is tried again after a short wait; if it keeps failing, the next model is used."""
+    last = None
+    for position, candidate in enumerate(candidates):
+        for tries in range(MAX_TRIES):
+            try:
+                return await attempt(candidate)
+            except Exception as error:
+                last = error
+                wait = retry_wait(error, tries)
+                if wait is None or tries == MAX_TRIES - 1:
+                    break
+                CALLS_LOG.warning("%s failed (%s); trying again in %.1fs", candidate.profile.id, type(error).__name__, wait)
+                await asyncio.sleep(wait)
+        following = candidates[position + 1].profile.id if position + 1 < len(candidates) else None
+        CALLS_LOG.warning("%s failed (%s: %s); %s", candidate.profile.id, type(last).__name__, str(last)[:120],
+                          f"switching to {following}" if following else "no other model to try")
+    raise last
 
 
 def answer_mode(profile: Profile) -> str:
@@ -100,9 +169,13 @@ def _unwrap(model):
     return model
 
 
+def is_ollama(model) -> bool:
+    return isinstance(_unwrap(model), ChatOllama)
+
+
 def force_json(model, schema: dict):
     """Make the model's reply fit this JSON schema. Each provider asks for it its own way."""
-    if isinstance(_unwrap(model), ChatOllama):
+    if is_ollama(model):
         return model.bind(format=schema)
     return model.bind(response_format={"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}})
 
@@ -118,7 +191,7 @@ def note(model, text: str):
     the last user message only, so a new user message would change the earlier text and
     Ollama would have to read it all again: a tool message avoids that. Other providers
     only accept a tool message that answers a tool call, so they get a user message."""
-    if isinstance(_unwrap(model), ChatOllama):
+    if is_ollama(model):
         return ToolMessage(text, tool_call_id="note")
     return HumanMessage(text)
 

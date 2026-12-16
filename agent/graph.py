@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessage, SystemMessage
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
-from agent.models import add_tags, answer_mode, route
+from agent.models import add_tags, answer_mode, is_ollama, routes, run_with_fallback
 from agent import refs
 from agent.picks import answer_with_cards, latest_results, next_step_note, pick_note
 from agent.tools.loader import make_load_tool
@@ -54,8 +54,8 @@ def build_graph(tools, mcp_tools=(), menu=None, roles=("main", "answer"), extra_
     always = [*tools, make_load_tool(menu)] if use_menu else [*tools, *mcp_tools]
     on_request = list(mcp_tools) if use_menu else []
 
-    # What both model calls send: the same tools and messages, so Ollama's cache is reused
-    def prepare(state: AgentState, role: str):
+    # What the model calls send: the same tools and messages, so Ollama's cache is reused
+    def prepare(state: AgentState):
         loaded = state.get("loaded", [])
         active = always + [t for t in on_request if t.name in loaded]
         # Tells the model which tools it can use on this turn
@@ -64,43 +64,53 @@ def build_graph(tools, mcp_tools=(), menu=None, roles=("main", "answer"), extra_
         prompt += extra_prompt
         if any(t.name == "delegate" for t in active):
             prompt += DELEGATE_PROMPT
-        messages = [SystemMessage(prompt), *state["messages"]]
-        chosen = route(role, messages)  # the model router decides which model, and how to work with it
-        # The tags are for the call log
-        model = chosen.model.bind_tools(active).with_config(tags=[f"role:{role}", f"model:{chosen.profile.id}"])
-        return model, messages, [t.name for t in active], chosen.profile
+        return [SystemMessage(prompt), *state["messages"]], active
 
     # A node: takes the current state, returns what to change in it
     async def call_model(state: AgentState):
         results = latest_results(state["messages"])  # items that a tool has just returned
         # The reply that picks the items is its own role, so the router can give it another model
-        model, messages, names, profile = prepare(state, roles[1] if results else roles[0])
-        how = answer_mode(profile)
-        update = {}
+        role = roles[1] if results else roles[0]
+        base, active = prepare(state)
+        names = [t.name for t in active]
+        # The model router decides which model to use, and which to try if it fails
+        candidates = routes(role, base)
 
-        # Straight after the picking reply, say what is left to do
-        next_tool = state.get("next_tool", "none")
-        last = state["messages"][-1]
-        if next_tool != "none" and isinstance(last, AIMessage) and not last.tool_calls:
-            messages.append(next_step_note(model, next_tool))
-            update["next_tool"] = "none"  # used up, so the request can end after this turn
+        async def attempt(candidate):
+            bare, profile = candidate.model, candidate.profile
+            # The tags are for the call log
+            model = bare.bind_tools(active).with_config(tags=[f"role:{role}", f"model:{profile.id}"])
+            how = answer_mode(profile)
+            messages, update = list(base), {}
 
-        if results:
-            messages.append(pick_note(model, how))  # how to reply with the items
-        if results and how == "forced":
-            # Forced reply: the model only picks numbers, and the code shows the items.
-            # One hand-back per request, so that it cannot go round in circles
-            reply, next_tool = await answer_with_cards(model, messages, results, [] if "next_tool" in state else names)
-            return {"messages": [reply], "next_tool": next_tool}
+            # Straight after the picking reply, say what is left to do
+            next_tool = state.get("next_tool", "none")
+            last = state["messages"][-1]
+            if next_tool != "none" and isinstance(last, AIMessage) and not last.tool_calls:
+                messages.append(next_step_note(model, next_tool))
+                update["next_tool"] = "none"  # used up, so the request can end after this turn
 
-        if results:
-            # Free mode: the model writes its own reply and cites items like [4].
-            # Its text is kept from the stream, so that the items can be filled in first
-            model = add_tags(model, "nostream")
-        reply = await model.ainvoke(messages)
-        if results and not reply.tool_calls:
-            reply = AIMessage(refs.render(reply.content))
-        return {"messages": [reply], **update}
+            if results:
+                messages.append(pick_note(model, how))  # how to reply with the items
+            if results and how == "forced":
+                # Forced reply: the model only picks numbers, and the code shows the items.
+                # One hand-back per request, so that it cannot go round in circles
+                # Ollama keeps the tools in the request so that its cache is reused. Other providers
+                # (Groq, for one) do not allow a forced JSON reply together with tools
+                picker = model if is_ollama(model) else add_tags(bare, *model.config.get("tags", []))
+                reply, next_tool = await answer_with_cards(picker, messages, results, [] if "next_tool" in state else names)
+                return {"messages": [reply], "next_tool": next_tool}
+
+            if results:
+                # Free mode: the model writes its own reply and cites items like [4].
+                # Its text is kept from the stream, so that the items can be filled in first
+                model = add_tags(model, "nostream")
+            reply = await model.ainvoke(messages)
+            if results and not reply.tool_calls:
+                reply = AIMessage(refs.render(reply.content))
+            return {"messages": [reply], **update}
+
+        return await run_with_fallback(candidates, attempt)
 
     # Goes to "tools" if the reply requests a tool. After a picking reply that named a
     # tool still needed, goes back to the model. Otherwise ends
