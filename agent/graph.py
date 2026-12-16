@@ -27,6 +27,10 @@ if city:
 else:
     SYSTEM_PROMPT += "\n- You do not know where the user is. For anything local, ask for their city before searching."
 
+DELEGATE_PROMPT = (
+    "\n- When a request has several independent parts, call delegate once for each part in the same turn, "
+    "then put the results together. Do simple things yourself."
+)
 LOAD_TOOL_PROMPT = "Before calling any tool listed in load_tool, load it with load_tool."
 
 # Up to this many MCP tools are simply bound; above it they go on load_tool's menu.
@@ -42,19 +46,24 @@ class AgentState(MessagesState):  # already has "messages"
 
 
 # A function, because MCP tools are only known once the app has started
-def build_graph(tools, mcp_tools=(), menu=None):
+def build_graph(tools, mcp_tools=(), menu=None, roles=("main", "answer"), extra_prompt=""):
+    # roles: what the model router is asked for on a normal turn and on a turn that picks items
+    # extra_prompt: more standing instructions, such as a sub-agent's job
     use_menu = len(mcp_tools) > MENU_THRESHOLD
     # Shown to the model on every turn
     always = [*tools, make_load_tool(menu)] if use_menu else [*tools, *mcp_tools]
     on_request = list(mcp_tools) if use_menu else []
 
     # What both model calls send: the same tools and messages, so Ollama's cache is reused
-    def prepare(state: AgentState, role: str = "main"):
+    def prepare(state: AgentState, role: str):
         loaded = state.get("loaded", [])
         active = always + [t for t in on_request if t.name in loaded]
         # Tells the model which tools it can use on this turn
         # Added to each request only; it is not saved in the state
         prompt = f"{SYSTEM_PROMPT}\n- {LOAD_TOOL_PROMPT}" if use_menu else SYSTEM_PROMPT
+        prompt += extra_prompt
+        if any(t.name == "delegate" for t in active):
+            prompt += DELEGATE_PROMPT
         messages = [SystemMessage(prompt), *state["messages"]]
         return get_model(role).bind_tools(active), messages, [t.name for t in active]
 
@@ -62,7 +71,7 @@ def build_graph(tools, mcp_tools=(), menu=None):
     async def call_model(state: AgentState):
         results = latest_results(state["messages"])  # items that a tool has just returned
         # The reply that picks the items is its own role, so the router can give it another model
-        model, messages, names = prepare(state, "answer" if results else "main")
+        model, messages, names = prepare(state, roles[1] if results else roles[0])
         update = {}
 
         # Straight after the picking reply, say what is left to do

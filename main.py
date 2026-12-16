@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from agent import refs
 from agent.graph import build_graph
 from agent.mcp import open_mcp_tools
+from agent.subagents import make_delegate
 from agent.tools import tools
 from agent.tools.scheduling.tasks import task_tools
 from schemas.chat import (
@@ -31,9 +32,12 @@ AGENT_NAME = "local-agent"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     async with open_mcp_tools() as (mcp_tools, menu):
-        app.state.graph = build_graph(tools + task_tools, mcp_tools, menu)
+        # Sub-agents get the same tools as the agent that calls them, and cannot delegate
+        chat_delegate = make_delegate(tools + task_tools, mcp_tools, menu)
+        app.state.graph = build_graph(tools + task_tools + [chat_delegate], mcp_tools, menu)
         # Scheduled runs get no task tools, so a task cannot create more tasks
-        runner.start(build_graph(tools, mcp_tools, menu))
+        task_delegate = make_delegate(tools, mcp_tools, menu)
+        runner.start(build_graph(tools + [task_delegate], mcp_tools, menu))
         yield  # the MCP servers stay connected while the app runs
         runner.scheduler.shutdown()
 
