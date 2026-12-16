@@ -6,7 +6,6 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 
 from agent import refs
-from agent.answer import reply_text
 from agent.graph import build_graph
 from agent.mcp import open_mcp_tools
 from agent.tools import tools
@@ -76,7 +75,7 @@ async def stream_reply(messages: list[dict]):
             {"messages": messages}, stream_mode="messages"
         ):
             # The model's words and the finished cards; tool results stay inside the agent
-            if info["langgraph_node"] in ("model", "answer") and message.content:
+            if info["langgraph_node"] in ("model",) and message.content:
                 # A blank line between one message and the next
                 gap = "\n\n" if last_id and message.id != last_id else ""
                 last_id = message.id
@@ -100,7 +99,7 @@ async def chat_completions(request: ChatRequest):
     # Run the graph; it returns the final state, with the reply added last
     since = refs.mark()
     result = await app.state.graph.ainvoke({"messages": messages})
-    reply = reply_text(result["messages"])
+    reply = refs.reply_text(result["messages"])
     reply += refs.sources_footer(reply, since)
 
     return ChatResponse(

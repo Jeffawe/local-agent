@@ -4,20 +4,15 @@ from typing import Annotated
 
 from dotenv import load_dotenv
 from langchain_core.messages import AIMessage, SystemMessage
-from langchain_ollama import ChatOllama
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
-from agent.answer import answer_with_cards, latest_results, next_step_note
+from agent.models import get_model
+from agent import refs
+from agent.picks import answer_with_cards, mode, latest_results, next_step_note
 from agent.tools.loader import make_load_tool
 
 load_dotenv()  # reads your private settings from .env
-
-MODEL = "qwen3:8b"
-
-# reasoning=False turns off the model's "thinking" step, which is slow on this machine
-# num_ctx is how many tokens the model can hold at once; web pages need the room
-llm = ChatOllama(model=MODEL, reasoning=False, num_ctx=8192)
 
 # Standing instructions, sent with every request
 SYSTEM_PROMPT = """You are a helpful assistant with tools.
@@ -42,7 +37,7 @@ MENU_THRESHOLD = 10
 class AgentState(MessagesState):  # already has "messages"
     # Names of the MCP tools asked for so far; new names get appended
     loaded: Annotated[list[str], operator.add]
-    # Filled in by the answer step: the tool still needed, or "none"
+    # Set by the picking reply: the tool still needed, or "none"
     next_tool: str
 
 
@@ -54,40 +49,50 @@ def build_graph(tools, mcp_tools=(), menu=None):
     on_request = list(mcp_tools) if use_menu else []
 
     # What both model calls send: the same tools and messages, so Ollama's cache is reused
-    def prepare(state: AgentState):
+    def prepare(state: AgentState, role: str = "main"):
         loaded = state.get("loaded", [])
         active = always + [t for t in on_request if t.name in loaded]
         # Tells the model which tools it can use on this turn
         # Added to each request only; it is not saved in the state
         prompt = f"{SYSTEM_PROMPT}\n- {LOAD_TOOL_PROMPT}" if use_menu else SYSTEM_PROMPT
         messages = [SystemMessage(prompt), *state["messages"]]
-        return llm.bind_tools(active), messages, [t.name for t in active]
+        return get_model(role).bind_tools(active), messages, [t.name for t in active]
 
     # A node: takes the current state, returns what to change in it
     async def call_model(state: AgentState):
-        model, messages, _ = prepare(state)
-        # Straight after the answer step, say what is left to do
+        results = latest_results(state["messages"])  # items that a tool has just returned
+        # The reply that picks the items is its own role, so the router can give it another model
+        model, messages, names = prepare(state, "answer" if results else "main")
+        update = {}
+
+        # Straight after the picking reply, say what is left to do
         next_tool = state.get("next_tool", "none")
         last = state["messages"][-1]
         if next_tool != "none" and isinstance(last, AIMessage) and not last.tool_calls:
             messages.append(next_step_note(next_tool))
-        return {"messages": [await model.ainvoke(messages)]}
+            update["next_tool"] = "none"  # used up, so the request can end after this turn
 
-    # Used instead of call_model when a tool has just returned cards
-    async def answer(state: AgentState):
-        model, messages, names = prepare(state)
-        results = latest_results(state["messages"])
-        # One hand-back per request, so that it cannot go round in circles
-        if "next_tool" in state:
-            names = []
-        reply, next_tool = await answer_with_cards(model, messages, results, names)
-        return {"messages": [reply], "next_tool": next_tool}
+        if results and mode() == "forced":
+            # Forced reply: the model only picks numbers, and the code shows the items.
+            # One hand-back per request, so that it cannot go round in circles
+            reply, next_tool = await answer_with_cards(model, messages, results, [] if "next_tool" in state else names)
+            return {"messages": [reply], "next_tool": next_tool}
 
-    def after_tools(state: AgentState):
-        return "answer" if latest_results(state["messages"]) else "model"
+        if results:
+            # Free mode: the model writes its own reply and cites items like [4].
+            # Its text is kept from the stream, so that the items can be filled in first
+            model = model.with_config(tags=["nostream"])
+        reply = await model.ainvoke(messages)
+        if results and not reply.tool_calls:
+            reply = AIMessage(refs.render(reply.content))
+        return {"messages": [reply], **update}
 
-    def after_answer(state: AgentState):
-        return END if state["next_tool"] == "none" else "model"
+    # Goes to "tools" if the reply requests a tool. After a picking reply that named a
+    # tool still needed, goes back to the model. Otherwise ends
+    def after_model(state: AgentState):
+        if tools_condition(state) == "tools":
+            return "tools"
+        return END if state.get("next_tool", "none") == "none" else "model"
 
     builder = StateGraph(AgentState)
     builder.add_node("model", call_model)
@@ -96,24 +101,11 @@ def build_graph(tools, mcp_tools=(), menu=None):
     builder.add_edge(START, "model")
     # Goes to "tools" if the reply requests a tool, otherwise ends
     # The mappings and line breaks are for the LangGraph Visualizer extension
+    # The mappings and line breaks are for the LangGraph Visualizer extension
     builder.add_conditional_edges(
         "model",
-        tools_condition,
-        {"tools": "tools", END: END},
+        after_model,
+        {"tools": "tools", "model": "model", END: END},
     )
-    builder.add_node("answer", answer)
-    builder.add_conditional_edges(
-        "tools",
-        after_tools,
-        {"model": "model", "answer": "answer"},
-    )
-    builder.add_conditional_edges(
-        "answer",
-        after_answer,
-        {"model": "model", END: END},
-    )
+    builder.add_edge("tools", "model")
     return builder.compile()
-
-
-
-

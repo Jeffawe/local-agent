@@ -13,16 +13,9 @@ from urllib.parse import urlparse
 from pydantic import BaseModel
 
 from agent import refs
+from agent.picks import instruction
 from agent.tools.general.page import download
 from agent.tools.specific.base import SpecificTool
-
-# Tells the model how to fill in the forced reply (see agent/answer.py)
-INSTRUCTION = (
-    "Pick the numbers of the items worth showing and add a one sentence comment. "
-    "The items are shown to the user for you. In \"next\", use \"none\" unless the user also asked for "
-    "something else, such as saving or scheduling, and then name the tool for it. Do not offer more details."
-)
-
 
 def site(url: str) -> str:
     return urlparse(url).netloc.removeprefix("www.")
@@ -89,22 +82,34 @@ class FinderTool(SpecificTool):
             for link, page in zip(links, pages)
         )
 
+        # Each page's items in order. Taking turns between pages keeps one big
+        # site from using up every place, so each site is heard
         found = {}  # keyed by the line itself, which removes duplicates
+        per_page = []
         for items in pages:
-            for item in items or []:
-                if self.keep(item, args):
-                    found.setdefault(self.line(item), item)
-
-        lines = sorted(found, key=lambda line: self.sort_key(found[line]))
-        if not lines:
+            kept = [item for item in items or [] if self.keep(item, args)]
+            own = []
+            for item in sorted(kept, key=self.sort_key):
+                line = self.line(item)
+                if line not in found:
+                    found[line] = item
+                    own.append(line)
+            per_page.append(own)
+        if not found:
             return f"Nothing found. Pages checked: {sites}", None
+
+        lines = []
+        for turn in range(max(map(len, per_page))):
+            lines += [own[turn] for own in per_page if turn < len(own)]
+        lines = sorted(lines[: self.max_items], key=lambda line: self.sort_key(found[line]))
 
         heading = self.heading(args)
         full, numbered = {}, []
-        for line in lines[: self.max_items]:
+        for line in lines:
             card = self.card(found[line])
             number = refs.add(short=line, full=card, kind="item")
             numbered.append(f"[{number}] {line}")
             full[number] = card
-        content = "\n".join([heading, f"Pages read: {sites}", *numbered, "", INSTRUCTION])
+        refs.set_heading(heading)
+        content = "\n".join([heading, f"Pages read: {sites}", *numbered, "", instruction()])
         return content, {"heading": heading, "cards": full}

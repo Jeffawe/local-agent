@@ -6,10 +6,9 @@ A small agent that runs on your own machine: a local model (Ollama) that can use
 
 ```
 chat app → FastAPI → LangGraph:  model ⇄ tools
-                                   └→ answer (when a tool found items)
 ```
 
-- The **model** decides which tool to call. It is `qwen3:8b` by default, set in `agent/graph.py`.
+- The **model** decides which tool to call. It is `qwen3:8b`. Which model makes each call is decided by the model router in `agent/models.py` (for now always the local one; Groq and OpenRouter are supported there).
 - **Finder tools** (such as `find_events`) read a list of pages and pull out items in code. The model only sees a short numbered list and picks the numbers worth showing. The code then prints the full details and links, so the model never retypes them. That keeps replies fast on a CPU.
 - **Numbers instead of text.** Search results and found items are kept by number (`agent/refs.py`). The model reads a short form, writes only the number, and the code adds the links: a Sources list under the reply, or the full event cards. It never has to write a link.
 - **MCP servers** are listed in `mcp_servers.json`. Above ten MCP tools, a `load_tool` menu loads them on request.

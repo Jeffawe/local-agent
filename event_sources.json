@@ -1,4 +1,252 @@
 {
-  "new york": ["https://www.eventbrite.com/d/ny--new-york/events--{when}/"],
-  "toronto": ["https://www.eventbrite.ca/d/canada--toronto/events--{when}/"]
+ "new york": [
+  "https://www.eventbrite.com/d/ny--new-york/events--{when}/",
+  "https://www.eventbrite.com/d/ny--brooklyn/events--{when}/",
+  "https://lu.ma/nyc",
+  "https://allevents.in/new%20york/all",
+  "https://allevents.in/manhattan/all",
+  "https://allevents.in/brooklyn/all",
+  "https://allevents.in/queens/all",
+  "https://www.meetup.com/find/?location=us--ny--New%20York&source=EVENTS"
+ ],
+ "los angeles": [
+  "https://www.eventbrite.com/d/ca--los-angeles/events--{when}/",
+  "https://allevents.in/los%20angeles/all",
+  "https://www.meetup.com/find/?location=us--ca--Los%20Angeles&source=EVENTS"
+ ],
+ "chicago": [
+  "https://www.eventbrite.com/d/il--chicago/events--{when}/",
+  "https://allevents.in/chicago/all",
+  "https://www.meetup.com/find/?location=us--il--Chicago&source=EVENTS"
+ ],
+ "houston": [
+  "https://www.eventbrite.com/d/tx--houston/events--{when}/",
+  "https://allevents.in/houston/all",
+  "https://www.meetup.com/find/?location=us--tx--Houston&source=EVENTS"
+ ],
+ "phoenix": [
+  "https://www.eventbrite.com/d/az--phoenix/events--{when}/",
+  "https://allevents.in/phoenix/all",
+  "https://www.meetup.com/find/?location=us--az--Phoenix&source=EVENTS"
+ ],
+ "philadelphia": [
+  "https://www.eventbrite.com/d/pa--philadelphia/events--{when}/",
+  "https://allevents.in/philadelphia/all",
+  "https://www.meetup.com/find/?location=us--pa--Philadelphia&source=EVENTS"
+ ],
+ "san antonio": [
+  "https://www.eventbrite.com/d/tx--san-antonio/events--{when}/",
+  "https://allevents.in/san%20antonio/all",
+  "https://www.meetup.com/find/?location=us--tx--San%20Antonio&source=EVENTS"
+ ],
+ "san diego": [
+  "https://www.eventbrite.com/d/ca--san-diego/events--{when}/",
+  "https://allevents.in/san%20diego/all",
+  "https://www.meetup.com/find/?location=us--ca--San%20Diego&source=EVENTS"
+ ],
+ "dallas": [
+  "https://www.eventbrite.com/d/tx--dallas/events--{when}/",
+  "https://allevents.in/dallas/all",
+  "https://www.meetup.com/find/?location=us--tx--Dallas&source=EVENTS"
+ ],
+ "austin": [
+  "https://www.eventbrite.com/d/tx--austin/events--{when}/",
+  "https://allevents.in/austin/all",
+  "https://www.meetup.com/find/?location=us--tx--Austin&source=EVENTS"
+ ],
+ "san francisco": [
+  "https://www.eventbrite.com/d/ca--san-francisco/events--{when}/",
+  "https://allevents.in/san%20francisco/all",
+  "https://www.meetup.com/find/?location=us--ca--San%20Francisco&source=EVENTS"
+ ],
+ "san jose": [
+  "https://www.eventbrite.com/d/ca--san-jose/events--{when}/",
+  "https://allevents.in/san%20jose/all",
+  "https://www.meetup.com/find/?location=us--ca--San%20Jose&source=EVENTS"
+ ],
+ "seattle": [
+  "https://www.eventbrite.com/d/wa--seattle/events--{when}/",
+  "https://allevents.in/seattle/all",
+  "https://www.meetup.com/find/?location=us--wa--Seattle&source=EVENTS"
+ ],
+ "denver": [
+  "https://www.eventbrite.com/d/co--denver/events--{when}/",
+  "https://allevents.in/denver/all",
+  "https://www.meetup.com/find/?location=us--co--Denver&source=EVENTS"
+ ],
+ "washington": [
+  "https://www.eventbrite.com/d/dc--washington/events--{when}/",
+  "https://allevents.in/washington/all",
+  "https://www.meetup.com/find/?location=us--dc--Washington&source=EVENTS"
+ ],
+ "boston": [
+  "https://www.eventbrite.com/d/ma--boston/events--{when}/",
+  "https://allevents.in/boston/all",
+  "https://www.meetup.com/find/?location=us--ma--Boston&source=EVENTS"
+ ],
+ "nashville": [
+  "https://www.eventbrite.com/d/tn--nashville/events--{when}/",
+  "https://allevents.in/nashville/all",
+  "https://www.meetup.com/find/?location=us--tn--Nashville&source=EVENTS"
+ ],
+ "atlanta": [
+  "https://www.eventbrite.com/d/ga--atlanta/events--{when}/",
+  "https://allevents.in/atlanta/all",
+  "https://www.meetup.com/find/?location=us--ga--Atlanta&source=EVENTS"
+ ],
+ "miami": [
+  "https://www.eventbrite.com/d/fl--miami/events--{when}/",
+  "https://allevents.in/miami/all",
+  "https://www.meetup.com/find/?location=us--fl--Miami&source=EVENTS"
+ ],
+ "orlando": [
+  "https://www.eventbrite.com/d/fl--orlando/events--{when}/",
+  "https://allevents.in/orlando/all",
+  "https://www.meetup.com/find/?location=us--fl--Orlando&source=EVENTS"
+ ],
+ "tampa": [
+  "https://www.eventbrite.com/d/fl--tampa/events--{when}/",
+  "https://allevents.in/tampa/all",
+  "https://www.meetup.com/find/?location=us--fl--Tampa&source=EVENTS"
+ ],
+ "portland": [
+  "https://www.eventbrite.com/d/or--portland/events--{when}/",
+  "https://allevents.in/portland/all",
+  "https://www.meetup.com/find/?location=us--or--Portland&source=EVENTS"
+ ],
+ "las vegas": [
+  "https://www.eventbrite.com/d/nv--las-vegas/events--{when}/",
+  "https://allevents.in/las%20vegas/all",
+  "https://www.meetup.com/find/?location=us--nv--Las%20Vegas&source=EVENTS"
+ ],
+ "detroit": [
+  "https://www.eventbrite.com/d/mi--detroit/events--{when}/",
+  "https://allevents.in/detroit/all",
+  "https://www.meetup.com/find/?location=us--mi--Detroit&source=EVENTS"
+ ],
+ "minneapolis": [
+  "https://www.eventbrite.com/d/mn--minneapolis/events--{when}/",
+  "https://allevents.in/minneapolis/all",
+  "https://www.meetup.com/find/?location=us--mn--Minneapolis&source=EVENTS"
+ ],
+ "charlotte": [
+  "https://www.eventbrite.com/d/nc--charlotte/events--{when}/",
+  "https://allevents.in/charlotte/all",
+  "https://www.meetup.com/find/?location=us--nc--Charlotte&source=EVENTS"
+ ],
+ "raleigh": [
+  "https://www.eventbrite.com/d/nc--raleigh/events--{when}/",
+  "https://allevents.in/raleigh/all",
+  "https://www.meetup.com/find/?location=us--nc--Raleigh&source=EVENTS"
+ ],
+ "baltimore": [
+  "https://www.eventbrite.com/d/md--baltimore/events--{when}/",
+  "https://allevents.in/baltimore/all",
+  "https://www.meetup.com/find/?location=us--md--Baltimore&source=EVENTS"
+ ],
+ "pittsburgh": [
+  "https://www.eventbrite.com/d/pa--pittsburgh/events--{when}/",
+  "https://allevents.in/pittsburgh/all",
+  "https://www.meetup.com/find/?location=us--pa--Pittsburgh&source=EVENTS"
+ ],
+ "st. louis": [
+  "https://www.eventbrite.com/d/mo--saint-louis/events--{when}/",
+  "https://allevents.in/saint%20louis/all",
+  "https://www.meetup.com/find/?location=us--mo--Saint%20Louis&source=EVENTS"
+ ],
+ "kansas city": [
+  "https://www.eventbrite.com/d/mo--kansas-city/events--{when}/",
+  "https://allevents.in/kansas%20city/all",
+  "https://www.meetup.com/find/?location=us--mo--Kansas%20City&source=EVENTS"
+ ],
+ "new orleans": [
+  "https://www.eventbrite.com/d/la--new-orleans/events--{when}/",
+  "https://allevents.in/new%20orleans/all",
+  "https://www.meetup.com/find/?location=us--la--New%20Orleans&source=EVENTS"
+ ],
+ "salt lake city": [
+  "https://www.eventbrite.com/d/ut--salt-lake-city/events--{when}/",
+  "https://allevents.in/salt%20lake%20city/all",
+  "https://www.meetup.com/find/?location=us--ut--Salt%20Lake%20City&source=EVENTS"
+ ],
+ "columbus": [
+  "https://www.eventbrite.com/d/oh--columbus/events--{when}/",
+  "https://allevents.in/columbus/all",
+  "https://www.meetup.com/find/?location=us--oh--Columbus&source=EVENTS"
+ ],
+ "cleveland": [
+  "https://www.eventbrite.com/d/oh--cleveland/events--{when}/",
+  "https://allevents.in/cleveland/all",
+  "https://www.meetup.com/find/?location=us--oh--Cleveland&source=EVENTS"
+ ],
+ "cincinnati": [
+  "https://www.eventbrite.com/d/oh--cincinnati/events--{when}/",
+  "https://allevents.in/cincinnati/all",
+  "https://www.meetup.com/find/?location=us--oh--Cincinnati&source=EVENTS"
+ ],
+ "indianapolis": [
+  "https://www.eventbrite.com/d/in--indianapolis/events--{when}/",
+  "https://allevents.in/indianapolis/all",
+  "https://www.meetup.com/find/?location=us--in--Indianapolis&source=EVENTS"
+ ],
+ "milwaukee": [
+  "https://www.eventbrite.com/d/wi--milwaukee/events--{when}/",
+  "https://allevents.in/milwaukee/all",
+  "https://www.meetup.com/find/?location=us--wi--Milwaukee&source=EVENTS"
+ ],
+ "sacramento": [
+  "https://www.eventbrite.com/d/ca--sacramento/events--{when}/",
+  "https://allevents.in/sacramento/all",
+  "https://www.meetup.com/find/?location=us--ca--Sacramento&source=EVENTS"
+ ],
+ "honolulu": [
+  "https://www.eventbrite.com/d/hi--honolulu/events--{when}/",
+  "https://allevents.in/honolulu/all",
+  "https://www.meetup.com/find/?location=us--hi--Honolulu&source=EVENTS"
+ ],
+ "oklahoma city": [
+  "https://www.eventbrite.com/d/ok--oklahoma-city/events--{when}/",
+  "https://allevents.in/oklahoma%20city/all",
+  "https://www.meetup.com/find/?location=us--ok--Oklahoma%20City&source=EVENTS"
+ ],
+ "toronto": [
+  "https://www.eventbrite.ca/d/canada--toronto/events--{when}/"
+ ],
+ "saint louis": [
+  "https://www.eventbrite.com/d/mo--saint-louis/events--{when}/",
+  "https://allevents.in/saint%20louis/all",
+  "https://www.meetup.com/find/?location=us--mo--Saint%20Louis&source=EVENTS"
+ ],
+ "washington dc": [
+  "https://www.eventbrite.com/d/dc--washington/events--{when}/",
+  "https://allevents.in/washington/all",
+  "https://www.meetup.com/find/?location=us--dc--Washington&source=EVENTS"
+ ],
+ "nyc": [
+  "https://www.eventbrite.com/d/ny--new-york/events--{when}/",
+  "https://www.eventbrite.com/d/ny--brooklyn/events--{when}/",
+  "https://lu.ma/nyc",
+  "https://allevents.in/new%20york/all",
+  "https://allevents.in/manhattan/all",
+  "https://allevents.in/brooklyn/all",
+  "https://allevents.in/queens/all",
+  "https://www.meetup.com/find/?location=us--ny--New%20York&source=EVENTS"
+ ],
+ "brooklyn": [
+  "https://www.eventbrite.com/d/ny--brooklyn/events--{when}/",
+  "https://lu.ma/nyc",
+  "https://allevents.in/brooklyn/all",
+  "https://www.meetup.com/find/?location=us--ny--Brooklyn&source=EVENTS"
+ ],
+ "manhattan": [
+  "https://www.eventbrite.com/d/ny--new-york/events--{when}/",
+  "https://lu.ma/nyc",
+  "https://allevents.in/manhattan/all",
+  "https://www.meetup.com/find/?location=us--ny--Manhattan&source=EVENTS"
+ ],
+ "queens": [
+  "https://www.eventbrite.com/d/ny--queens/events--{when}/",
+  "https://lu.ma/nyc",
+  "https://allevents.in/queens/all"
+ ]
 }

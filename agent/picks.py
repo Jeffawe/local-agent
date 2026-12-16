@@ -1,9 +1,35 @@
-"""The last reply after a tool returned cards: the model picks, the code displays."""
+"""After a tool returns items: the model only picks their numbers (forced JSON), or cites them, and the code shows them."""
 import json
+import os
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 
 from agent import refs
+from agent.models import force_json
+
+
+def mode() -> str:
+    """"forced": after a tool returns items, the model fills in a forced JSON reply (picks and next).
+    "free": the model writes its own reply and cites items like [4]; the code fills them in."""
+    return "free" if os.getenv("ANSWER_MODE", "forced").lower() == "free" else "forced"
+
+
+# Added to what a tool returns, to tell the model how to reply
+FORCED_INSTRUCTION = (
+    "Pick the numbers of the items worth showing and add a one sentence comment. "
+    "The items are shown to the user for you. In \"next\", use \"none\" unless the user also asked for "
+    "something else, such as saving or scheduling, and then name the tool for it. Do not offer more details."
+)
+FREE_INSTRUCTION = (
+    "Show the items worth showing, one per line, with only the number in square brackets and nothing after it, "
+    "like \"- [4]\". Never write an item's name or details: they are filled in for you. "
+    "Then add a one sentence comment. If the user also asked for something else, such as saving or "
+    "scheduling, call that tool instead. Do not offer more details."
+)
+
+
+def instruction() -> str:
+    return FREE_INSTRUCTION if mode() == "free" else FORCED_INSTRUCTION
 
 
 def latest_results(messages) -> list[dict]:
@@ -41,7 +67,7 @@ async def answer_with_cards(model, messages, results, tool_names) -> tuple[AIMes
     """Returns the finished reply, and the tool still needed ("none" if done)."""
     cards = {number: card for result in results for number, card in result["cards"].items()}
     # "nostream" keeps the raw JSON out of the streamed reply
-    forced = model.bind(format=pick_schema(list(cards), tool_names)).with_config(tags=["nostream"])
+    forced = force_json(model, pick_schema(list(cards), tool_names)).with_config(tags=["nostream"])
     reply = await forced.ainvoke(messages)
 
     try:
@@ -66,14 +92,3 @@ def next_step_note(tool_name: str) -> ToolMessage:
     # only, so a new one changes the earlier text and Ollama has to read it all again
     note = f"The items above have been shown to the user. Now call {tool_name} to finish the request. Do not retype the items."
     return ToolMessage(note, tool_call_id="next-step")
-
-
-def reply_text(messages) -> str:
-    """Everything the assistant said since the user last spoke."""
-    said = []
-    for message in reversed(messages):
-        if isinstance(message, HumanMessage):
-            break
-        if isinstance(message, AIMessage) and message.content:
-            said.insert(0, message.content)
-    return "\n\n".join(said)

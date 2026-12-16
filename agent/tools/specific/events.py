@@ -83,7 +83,7 @@ class EventTool(FinderTool):
     )
     args_schema = EventArgs
     active = True
-    max_items = 20
+    max_items = 24
     no_links_hint = (
         "Use web_search to find event listing sites for the city, then call this again with their numbers in sources."
     )
