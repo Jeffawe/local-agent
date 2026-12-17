@@ -102,8 +102,9 @@
    "openrouter/gpt-oss-120b"
   ],
   "summary": [
-   "local/qwen3-8b",
-   "openrouter/gpt-oss-120b"
+   "openrouter/gpt-oss-120b",
+   "groq/gpt-oss-120b",
+   "local/qwen3-8b"
   ],
   "shorten": [
    "openrouter/gpt-oss-120b",

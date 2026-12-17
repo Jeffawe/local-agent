@@ -15,7 +15,7 @@ from agent.history import DROP_OVER, save_note, shorten, size
 def chat(turns, length=400):
     out = []
     for n in range(turns):
-        out += [{"role": "user", "content": f"q{n} " + "x" * length}, {"role": "assistant", "content": f"a{n} " + "y" * length}]
+        out += [{"role": "user", "content": f"q{n} " + "x" * 60}, {"role": "assistant", "content": f"a{n} " + "y" * (2 * length - 60)}]
     return [*out, {"role": "user", "content": "the new question"}]
 
 
@@ -23,13 +23,14 @@ short = [{"role": "system", "content": "be nice"}, *chat(3)]
 assert shorten(short) == (short, "")
 print("a short chat is not changed: ok")
 
-long = [{"role": "system", "content": "be nice"}, *chat(40, 800)]
+long = [{"role": "system", "content": "be nice"}, *chat(40, 740)]
 out, notice = shorten(long)
 assert out[0]["content"] == "be nice" and "are missing" in out[1]["content"], out[:2]
 assert out[2]["role"] == "user" and out[-1] == long[-1] and out[2:] == long[-len(out[2:]):]
-assert 0.8 * DROP_OVER < size(out[2:]) <= DROP_OVER
-left_out = len(long) - 1 - len(out[2:])
-assert f"{left_out} older messages" in notice and f"oldest {left_out} messages" in out[1]["content"], notice
+assert 0.6 * DROP_OVER < size(out[1:]) <= DROP_OVER
+left_out = (len(long) - 1 - len(out[2:])) // 2  # the replies: what the user wrote is still there
+assert f"{left_out} older replies" in notice and f"{left_out} of your older replies" in out[1]["content"], notice
+assert all(f"q{n} " in out[1]["content"] for n in range(left_out)) and "a0 " not in out[1]["content"]
 huge = [{"role": "user", "content": "z" * 100_000}]
 assert shorten(huge) == (huge, "")  # one big message is kept: the router picks a model it fits
 print("without a note the oldest messages are left out: ok")
@@ -52,8 +53,26 @@ print("a note replaces what it covers, the longest one wins, an edit makes it un
 
 save_note(chat(5, 900)[:4], "NOTE THREE")
 out, notice = shorten(chat(40, 900))
-assert "NOTE THREE" in out[0]["content"] and "after those notes" in out[1]["content"] and "left out" in notice
+assert "NOTE THREE" in out[0]["content"] and "are missing" in out[0]["content"] and "left out" in notice
 print("a note and left out messages together: ok")
+
+# what the user wrote is never lost, however long the replies are
+facts = "I'm Priya, I live in Detroit and my brother Sam uses a wheelchair."
+talk = [{"role": "user", "content": facts}, {"role": "assistant", "content": "long reply " * 900},
+        {"role": "user", "content": "Let's take the train."}, {"role": "assistant", "content": "longer reply " * 1500},
+        {"role": "user", "content": "Where do I live?"}]
+out, notice = shorten(talk)
+assert f"- {facts}\n- Let's take the train." in out[0]["content"] and out[1:] == talk[-1:], out
+assert "2 older replies were left out" in notice, notice
+save_note(talk[:4], "a note that forgot Detroit")
+out, notice = shorten(talk)
+assert facts in out[0]["content"] and "a note that forgot Detroit" in out[0]["content"] and "summarised" in notice
+paste = [{"role": "user", "content": "START " + "p" * 30_000 + " END"}, *talk]
+paste[1:1] = [{"role": "assistant", "content": "ok"}]
+out, notice = shorten(paste)
+assert "START" in out[0]["content"] and " END" in out[0]["content"] and facts in out[0]["content"]
+assert size(out) <= DROP_OVER
+print("what the user wrote stays word for word, only a huge message is cut: ok")
 
 # ---- writing the notes
 from agent.models import Profile, Route
@@ -107,6 +126,14 @@ assert len(asked) == count + 2 and shorten(chat(20, 540))[0][0]["content"].endsw
 assert seen_roles[-1] == "shorten" and seen_roles[-2] == "summary"
 del asked[2:]
 print("a long note is shortened: ok")
+
+few = chat(3, 560)  # under the limit, but not with the long reply that has just been given
+update(few)
+assert len(asked) == 2
+asyncio.run(history.update_note(few, "r" * 10_000))
+assert len(asked) == 3 and history.find_note(few)[0] == 6  # all but the newest question
+del asked[2:]
+print("the reply just given counts towards the limit: ok")
 
 writers("bad", "good")
 update(chat(14, 510))

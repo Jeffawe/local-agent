@@ -96,7 +96,7 @@ async def stream_reply(messages: list[dict], notice: str = "", full_chat: list[d
         yield event(Delta(content=footer))
     yield event(Delta(), finish_reason="stop")
     # Before the last line, because the app may close the connection on reading it
-    history.update_later(list(full_chat))
+    history.update_later(list(full_chat), "".join(said))
     yield "data: [DONE]\n\n"
 
 
@@ -113,7 +113,7 @@ async def chat_completions(request: ChatRequest):
     result = await app.state.graph.ainvoke({"messages": messages})
     reply = refs.reply_text(result["messages"])
     reply += refs.sources_footer(reply)
-    history.update_later(full_chat)  # in the background, if the chat is long
+    history.update_later(full_chat, reply)  # in the background, if the chat is long
 
     return ChatResponse(
         id=f"chatcmpl-{uuid.uuid4().hex}",

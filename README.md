@@ -12,7 +12,7 @@ chat app → FastAPI → LangGraph:  model ⇄ tools
 - **Finder tools** (such as `find_events`) read a list of pages and pull out items in code. The model only sees a short numbered list and picks the numbers worth showing. The code then prints the full details and links, so the model never retypes them. That keeps replies fast on a CPU.
 - **Numbers instead of text.** Search results and found items are kept by number (`agent/refs.py`). The model reads a short form, writes only the number, and the code adds the links: a Sources list under the reply, or the full event cards. It never has to write a link.
 - **MCP servers** are listed in `mcp_servers.json`. Above ten MCP tools, a `load_tool` menu loads them on request.
-- **Long chats.** A chat app sends the whole chat every time. Above about 3,000 tokens, the local model summarises the older messages in the background after a reply, and the next request sends that note instead (`agent/history.py`). If the chat is still too long, the oldest messages are left out, and a line above the reply says so. Notes are kept in `data/notes.db`.
+- **Long chats.** A chat app sends the whole chat every time. Above about 3,000 tokens, a model (role `summary`) summarises the older replies in the background after a reply, and the next request sends that instead (`agent/history.py`). Your own messages are kept word for word, unless they are very long. If the chat is still too long, the oldest replies are left out, and a line above the reply says so. Notes are kept in `data/notes.db`.
 - **Scheduled tasks** are saved in `data/` and survive a restart. The model can create, list and cancel them.
 
 ## Setup
