@@ -4,9 +4,9 @@ import os
 from dataclasses import dataclass, field
 
 from router import ledger
-from router.checks import budget
+from router.checks import budget, health
 
-CHECKS = [budget.check]  # more checks (quota, health, fit, privacy) go here
+CHECKS = [budget.check, health.check]  # more checks (quota, fit, privacy) go here
 log = logging.getLogger("router")
 
 

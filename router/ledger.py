@@ -65,6 +65,14 @@ def spent(since: float, provider: str = "", model_id: str = "") -> float:
         return db.execute(query, args).fetchone()[0]
 
 
+def recent(model_id: str, since: float) -> list[tuple[float, str]]:
+    """(time, error) of this model's calls since this time, newest first. error is "" if it worked."""
+    with _connect() as db:
+        return db.execute(
+            "SELECT at, error FROM calls WHERE model_id = ? AND at >= ? ORDER BY at DESC", (model_id, since)
+        ).fetchall()
+
+
 def average_output(role: str, model_id: str) -> int:
     """Tokens a model usually writes for this role, from the last 50 calls, to estimate a call."""
     with _connect() as db:
