@@ -45,6 +45,7 @@ venv/bin/uvicorn main:app --port 8000
 | `read_events` | the events on one page, given a link or a search result number |
 | `save_items`, `save_file` | write found items, or your own text, to `workspace/` |
 | `schedule_task`, `list_tasks`, `cancel_task`, `get_task_results` | scheduled tasks |
+| `delegate` | hands a part of a request to a sub-agent; several run at once |
 | filesystem MCP | read files and list folders in `workspace/` |
 
 The agent's file tools can only reach the `workspace/` folder.
@@ -55,6 +56,16 @@ The agent's file tools can only reach the `workspace/` folder.
 - **Specific tool:** add a file under `agent/tools/specific/` with a class that extends `FinderTool` (writes `links`, `extract`, `line` and `card`) or `SpecificTool`. It is found automatically. Set `active = False` to switch it off.
 - **Event sites:** add URLs per city to `event_sources.json`. `{when}` becomes `this-weekend`, `next-week` and so on.
 - **MCP server:** add it to `mcp_servers.json`. Keep keys in `.env` and name them with `env_from`.
+
+## Tests
+
+The tests use a fake model and fake web pages, so they are quick and free:
+
+```
+venv/bin/python tests/run.py
+```
+
+`tests/startup.py` also starts the real app, and `tests/real_run.py "your question"` runs a real model.
 
 ## Limits
 
