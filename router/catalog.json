@@ -69,6 +69,30 @@
   "openrouter/gpt-oss-120b"
  ],
  "roles": {
+  "main": [
+   "openrouter/gpt-oss-120b",
+   "groq/gpt-oss-120b",
+   "local/qwen3-8b"
+  ],
+  "answer": [
+   "openrouter/gpt-oss-120b",
+   "groq/gpt-oss-120b",
+   "local/qwen3-8b"
+  ],
+  "general": [
+   "openrouter/gpt-oss-120b",
+   "groq/gpt-oss-120b",
+   "local/qwen3-8b"
+  ],
+  "research": [
+   "groq/gpt-oss-120b",
+   "openrouter/gpt-oss-120b",
+   "local/qwen3-8b"
+  ],
+  "events": [
+   "local/qwen3-8b",
+   "openrouter/gpt-oss-120b"
+  ],
   "default": [
    "local/qwen3-8b"
   ]
