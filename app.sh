@@ -75,7 +75,7 @@ stop_one() {
   echo "$name: stopped"
 }
 
-webui_running() { [ -n "$(podman ps --quiet --filter 'name=^open-webui$')" ]; }
+webui_running() { [ -n "$(podman ps --quiet --filter 'name=^open-webui$' 2>/dev/null)" ]; }
 
 start_agent() {
   start_one agent "uvicorn main:app" "$AGENT_URL" \
@@ -87,8 +87,11 @@ case "$1" in
     # The agent can work without Ollama (with hosted models), so carry on if it fails
     start_one ollama "ollama serve" "$OLLAMA_URL" ollama serve
     start_agent || exit 1
-    if webui_running; then
+    if up "$WEBUI_URL" || webui_running; then
       echo "open-webui: already running"
+    elif ! command -v podman >/dev/null; then
+      echo "open-webui: not started, because Podman is not installed. Start it yourself (see README.md)"
+      exit 0
     else
       ./openwebui.sh >"$RUN/open-webui.log" 2>&1 || { echo "open-webui: did not start:"; tail -n 5 "$RUN/open-webui.log"; exit 1; }
       echo "open-webui: started (the page can take a minute to appear)"
@@ -98,6 +101,8 @@ case "$1" in
   stop)
     if webui_running; then
       podman stop open-webui >/dev/null && echo "open-webui: stopped"
+    elif up "$WEBUI_URL"; then
+      echo "open-webui: running, but not started by this script, so left alone"
     else
       echo "open-webui: not running"
     fi

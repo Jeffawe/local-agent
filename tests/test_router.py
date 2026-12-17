@@ -46,7 +46,7 @@ try:
     pick.choose("only", 4000)
     raise SystemExit("should have failed")
 except RuntimeError as error:
-    assert "Raise a cap" in str(error)
+    assert "raise a cap" in str(error)
 CATALOG["models"][0]["price_in"] = 0
 print("with everything over its cap: a free model, or a clear error: ok")
 
@@ -151,3 +151,19 @@ for size in [100] * 8 + [900, 5000]:
     ledger.record("research", "groq/big", 10, size)
 assert ledger.high_output("research", "groq/big") == 900 and ledger.average_output("research", "groq/big") == 670
 print("the reply estimate for limits is on the high side: ok")
+
+# ---- a model that cannot hold the request is skipped
+fresh()
+LIMITS.update(rate_limits={}, providers={})
+CATALOG["models"][0]["context"], CATALOG["models"][1]["context"] = 8192, 100_000
+CATALOG["roles"]["small first"] = ["local/q", "groq/big"]
+choice = pick.choose("small first", 4000)
+assert [choice.id, *choice.fallbacks] == ["local/q", "groq/big"], choice
+choice = pick.choose("small first", 40_000)  # about 13,000 tokens
+assert [choice.id, *choice.fallbacks] == ["groq/big"], choice
+try:
+    pick.choose("small first", 1_000_000)
+    raise SystemExit("should have failed")
+except RuntimeError as error:
+    assert "new chat" in str(error) and "do not fit" in str(error), error
+print("a model too small for the request is skipped, with a clear error if none fits: ok")

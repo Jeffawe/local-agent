@@ -19,6 +19,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
+import agent.history as history
 import agent.tools.general.save as save
 import agent.tools.specific.finder as finder
 from agent.models import Profile, Route
@@ -26,6 +27,7 @@ from router import ledger
 
 TEMP = Path(tempfile.mkdtemp())
 ledger.DB_PATH = TEMP / "ledger.db"
+history.DB_PATH = TEMP / "notes.db"
 save.WORKSPACE = TEMP / "workspace"
 
 TODAY = date.today().isoformat()

@@ -40,6 +40,7 @@ class Profile:
     # numbers, for weaker models) or "free" (the model cites [n], for stronger ones)
     answer_mode: str = "forced"
     id: str = ""  # the router's catalog id, such as local/qwen3-8b, for the call log
+    context: int = 8192  # how many tokens the model can hold at once
 
 
 @dataclass(frozen=True)
@@ -76,7 +77,8 @@ def choices(role: str, request: RequestInfo) -> list[Profile]:
     profiles = []
     for model_id in [picked.id, *picked.fallbacks]:
         entry = ledger.find_model(model_id)
-        profiles.append(Profile(f"{entry['provider']}:{entry['model']}", entry["answer_mode"], entry["id"]))
+        profiles.append(Profile(f"{entry['provider']}:{entry['model']}", entry["answer_mode"], entry["id"],
+                                entry.get("context", 8192)))
     return profiles
 
 
@@ -100,14 +102,14 @@ def billed_cost(message) -> float | None:
 
 
 @cache  # one client per setting, so each role does not rebuild it
-def _build(setting: str):
+def _build(setting: str, context: int = 8192):
     provider, _, name = setting.partition(":")
     if not name:
         raise ValueError(f'Model setting "{setting}" should look like ollama:qwen3:8b')
     if provider == "ollama":
         # reasoning=False turns off the model's "thinking" step, which is slow on this machine
-        # num_ctx is how many tokens the model can hold at once; web pages need the room
-        return ChatOllama(model=name, reasoning=False, num_ctx=8192, callbacks=[CALLS])
+        # num_ctx: Ollama holds only this many tokens, so it must match what the router was told
+        return ChatOllama(model=name, reasoning=False, num_ctx=context, callbacks=[CALLS])
     if provider in OPENAI_STYLE:
         base_url, key_name = OPENAI_STYLE[provider]
         key = os.getenv(key_name)
@@ -127,7 +129,7 @@ def routes(role: str, messages=(), tools=()) -> list[Route]:
     found, first_error = [], None
     for profile in choices(role, measure(messages, tools)):
         try:
-            found.append(Route(_build(profile.model), profile))
+            found.append(Route(_build(profile.model, profile.context), profile))
         except ValueError as error:
             first_error = first_error or error
             CALLS_LOG.warning("%s left out: %s", profile.id, error)
@@ -197,6 +199,12 @@ def _unwrap(model):
 
 def is_ollama(model) -> bool:
     return isinstance(_unwrap(model), ChatOllama)
+
+
+def limit_reply(model, tokens: int):
+    """Stops a local model that goes on writing. Hosted ones are left alone: their limit would
+    also count the thinking they do first, and could leave an empty reply."""
+    return model.model_copy(update={"num_predict": tokens}) if isinstance(model, ChatOllama) else model
 
 
 def force_json(model, schema: dict):

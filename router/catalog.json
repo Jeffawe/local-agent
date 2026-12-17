@@ -4,6 +4,7 @@
    "id": "local/qwen3-8b",
    "provider": "ollama",
    "model": "qwen3:8b",
+   "context": 8192,
    "price_in": 0,
    "price_out": 0,
    "answer_mode": "forced"
@@ -12,6 +13,7 @@
    "id": "groq/gpt-oss-120b",
    "provider": "groq",
    "model": "openai/gpt-oss-120b",
+   "context": 131072,
    "price_in": 0.33,
    "price_out": 0.71,
    "answer_mode": "free"
@@ -20,6 +22,7 @@
    "id": "groq/gpt-oss-20b",
    "provider": "groq",
    "model": "openai/gpt-oss-20b",
+   "context": 131072,
    "price_in": 0.17,
    "price_out": 0.36,
    "answer_mode": "free"
@@ -28,6 +31,7 @@
    "id": "groq/qwen3.8-27b",
    "provider": "groq",
    "model": "qwen/qwen3.8-27b",
+   "context": 131072,
    "price_in": 0.8,
    "price_out": 4.0,
    "answer_mode": "free"
@@ -36,6 +40,7 @@
    "id": "openrouter/qwen3-32b",
    "provider": "openrouter",
    "model": "qwen/qwen3-32b",
+   "context": 40960,
    "price_in": 0.08,
    "price_out": 0.28,
    "answer_mode": "free"
@@ -44,6 +49,7 @@
    "id": "openrouter/qwen3-30b-a3b",
    "provider": "openrouter",
    "model": "qwen/qwen3-30b-a3b-instruct-2507",
+   "context": 262144,
    "price_in": 0.1,
    "price_out": 0.3,
    "answer_mode": "free"
@@ -52,6 +58,7 @@
    "id": "openrouter/gpt-oss-120b",
    "provider": "openrouter",
    "model": "openai/gpt-oss-120b",
+   "context": 128000,
    "price_in": 0.09,
    "price_out": 0.36,
    "answer_mode": "free"
@@ -60,6 +67,7 @@
    "id": "openrouter/deepseek-v4-flash",
    "provider": "openrouter",
    "model": "deepseek/deepseek-v4-flash",
+   "context": 1048576,
    "price_in": 0.09,
    "price_out": 0.18,
    "answer_mode": "free"
@@ -92,6 +100,14 @@
   "events": [
    "local/qwen3-8b",
    "openrouter/gpt-oss-120b"
+  ],
+  "summary": [
+   "local/qwen3-8b",
+   "openrouter/gpt-oss-120b"
+  ],
+  "shorten": [
+   "openrouter/gpt-oss-120b",
+   "groq/gpt-oss-120b"
   ],
   "default": [
    "local/qwen3-8b"

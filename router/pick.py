@@ -4,9 +4,9 @@ import os
 from dataclasses import dataclass, field
 
 from router import ledger
-from router.checks import budget, health, rate
+from router.checks import budget, fit, health, rate
 
-CHECKS = [budget.check, rate.check, health.check]  # more checks (fit, privacy) go here
+CHECKS = [fit.check, budget.check, rate.check, health.check]  # more checks (privacy) go here
 log = logging.getLogger("router")
 
 
@@ -59,12 +59,13 @@ def choose(role: str, chars: int = 0) -> Choice:
 
     ordered = allowed + avoided
     if not ordered:
-        # Everything is over a cap or limit: fall back to a free model rather than fail
-        free = [m for m in catalog["models"] if m["price_in"] == 0 and m["price_out"] == 0]
+        # Nothing passed: fall back to a free model rather than fail, if the request fits in one
+        free = [m for m in catalog["models"] if m["price_in"] == 0 and m["price_out"] == 0
+                and fit.check(m, role, chars)[0] == "allow"]
         ordered = free[:1]
-        notes.append("every model was over a cap or limit" + (f", using {ordered[0]['id']}" if ordered else ""))
+        notes.append("no model passed the checks" + (f", using {ordered[0]['id']}" if ordered else ""))
         if not ordered:
-            raise RuntimeError("; ".join(notes) + ". Raise a cap or add a free model to router/catalog.json.")
+            raise RuntimeError("; ".join(notes) + ". Start a new chat if this one is long, raise a cap, or add a free model to router/catalog.json.")
     for note in notes:
         log.warning("router: %s (role=%s)", note, role)
     first = ordered[0]

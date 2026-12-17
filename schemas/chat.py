@@ -48,6 +48,9 @@ class ChatChunk(BaseModel):
     created: int
     model: str
     choices: list[ChunkChoice]
+    # Not part of OpenAI's format: Open WebUI shows it as a line above the reply, and does
+    # not send it back with the chat. Other apps ignore it
+    event: dict | None = None
 
 
 # What GET /v1/models gives back
