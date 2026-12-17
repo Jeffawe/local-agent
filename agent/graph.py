@@ -9,7 +9,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 
 from agent.models import add_tags, answer_mode, is_ollama, routes, run_with_fallback
 from agent import refs
-from agent.picks import answer_with_cards, latest_results, next_step_note, pick_note
+from agent.picks import answer_with_cards, delegated_items, delegated_note, latest_results, next_step_note, pick_note
 from agent.tools.loader import make_load_tool
 
 load_dotenv()  # reads your private settings from .env
@@ -30,6 +30,9 @@ else:
 DELEGATE_PROMPT = (
     "\n- When a request has several independent parts, call delegate once for each part in the same turn, "
     "then put the results together. Do simple things yourself."
+    "\n- A sub-agent has already checked what it reports: use it, and do not search or read pages for the same "
+    "question again. Found items in its report have numbers, like [4]: to show one, write only its number "
+    "on its own line, like - [4], and never retype it. Its details and link are filled in for you."
 )
 LOAD_TOOL_PROMPT = "Before calling any tool listed in load_tool, load it with load_tool."
 
@@ -46,9 +49,10 @@ class AgentState(MessagesState):  # already has "messages"
 
 
 # A function, because MCP tools are only known once the app has started
-def build_graph(tools, mcp_tools=(), menu=None, roles=("main", "answer"), extra_prompt=""):
+def build_graph(tools, mcp_tools=(), menu=None, roles=("main", "answer"), extra_prompt="", keeps_numbers=False):
     # roles: what the model router is asked for on a normal turn and on a turn that picks items
     # extra_prompt: more standing instructions, such as a sub-agent's job
+    # keeps_numbers: for a sub-agent, whose reply goes to another agent and not to the user
     use_menu = len(mcp_tools) > MENU_THRESHOLD
     # Shown to the model on every turn
     always = [*tools, make_load_tool(menu)] if use_menu else [*tools, *mcp_tools]
@@ -69,12 +73,13 @@ def build_graph(tools, mcp_tools=(), menu=None, roles=("main", "answer"), extra_
     # A node: takes the current state, returns what to change in it
     async def call_model(state: AgentState):
         results = latest_results(state["messages"])  # items that a tool has just returned
+        delegated = delegated_items(state["messages"])  # items in a sub-agent's report
         # The reply that picks the items is its own role, so the router can give it another model
         role = roles[1] if results else roles[0]
         base, active = prepare(state)
         names = [t.name for t in active]
         # The model router decides which model to use, and which to try if it fails
-        candidates = routes(role, base)
+        candidates = routes(role, base, active)
 
         async def attempt(candidate):
             bare, profile = candidate.model, candidate.profile
@@ -90,24 +95,30 @@ def build_graph(tools, mcp_tools=(), menu=None, roles=("main", "answer"), extra_
                 messages.append(next_step_note(model, next_tool))
                 update["next_tool"] = "none"  # used up, so the request can end after this turn
 
-            if results:
-                messages.append(pick_note(model, how))  # how to reply with the items
-            if results and how == "forced":
+            # How to reply with the items. After a sub-agent the reply is always free text, because
+            # it may have other parts to put together
+            if delegated:
+                messages.append(delegated_note(model, delegated))
+            elif results:
+                messages.append(pick_note(model, how))
+            if results and how == "forced" and not delegated:
                 # Forced reply: the model only picks numbers, and the code shows the items.
                 # One hand-back per request, so that it cannot go round in circles
                 # Ollama keeps the tools in the request so that its cache is reused. Other providers
                 # (Groq, for one) do not allow a forced JSON reply together with tools
                 picker = model if is_ollama(model) else add_tags(bare, *model.config.get("tags", []))
-                reply, next_tool = await answer_with_cards(picker, messages, results, [] if "next_tool" in state else names)
+                reply, next_tool = await answer_with_cards(picker, messages, results, [] if "next_tool" in state else names, keeps_numbers)
                 return {"messages": [reply], "next_tool": next_tool}
 
-            if results:
-                # Free mode: the model writes its own reply and cites items like [4].
-                # Its text is kept from the stream, so that the items can be filled in first
+            # Once a request has items, a reply may cite them as [4]. Its text is then kept from
+            # the stream, so that they can be filled in before the user sees it. A sub-agent's
+            # text is never streamed to the user
+            holding = refs.has_items()
+            if holding or keeps_numbers:
                 model = add_tags(model, "nostream")
             reply = await model.ainvoke(messages)
-            if results and not reply.tool_calls:
-                reply = AIMessage(refs.render(reply.content))
+            if holding and not reply.tool_calls:
+                reply = AIMessage((refs.label if keeps_numbers else refs.render)(reply.content))
             return {"messages": [reply], **update}
 
         return await run_with_fallback(candidates, attempt)

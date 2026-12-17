@@ -73,7 +73,7 @@ def reply(model, messages, kwargs):
     return "reply from the second", []
 
 
-graph_module.routes = lambda role, messages=(): [
+graph_module.routes = lambda role, messages=(), tools=(): [
     Route(common.ScriptedModel(reply=reply, role=name), Profile("fake", id=name)) for name in ("first", "second")
 ]
 graph = graph_module.build_graph(tools)

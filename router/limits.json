@@ -3,14 +3,34 @@
   "providers": {
     "groq": {
       "day_usd": 1.0,
-      "month_usd": 10.0
+      "month_usd": 5.0
     },
     "openrouter": {
       "day_usd": 1.0,
-      "month_usd": 10.0
+      "month_usd": 5.0
     }
   },
   "models": {},
+  "rate_limits": {
+    "groq/gpt-oss-120b": {
+      "requests_minute": 10,
+      "requests_day": 100,
+      "tokens_minute": 8000,
+      "tokens_day": 200000
+    },
+    "groq/gpt-oss-20b": {
+      "requests_minute": 10,
+      "requests_day": 100,
+      "tokens_minute": 8000,
+      "tokens_day": 200000
+    },
+    "groq/qwen3.8-27b": {
+      "requests_minute": 10,
+      "requests_day": 100,
+      "tokens_minute": 8000,
+      "tokens_day": 200000
+    }
+  },
   "health": {
     "errors": 2,
     "window_s": 300,

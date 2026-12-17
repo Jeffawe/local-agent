@@ -36,6 +36,7 @@ class Request:
     heading: str = ""  # the heading of the items found last
     shown_heading: str = ""  # the items the user was shown last, for save_items
     shown: list[int] = field(default_factory=list)
+    picked: list[int] = field(default_factory=list)  # every item picked to be shown
 
 
 _refs: dict[int, Ref] = {}
@@ -90,21 +91,30 @@ def link(reference, opened: bool = False) -> str | None:
 
 
 def sources_footer(text: str) -> str:
-    """The Sources list for a reply: what it cites as [3], and every page the model opened."""
+    """What is added under a reply. "Sources": what it cites as [3], and every page the model
+    opened. "Links": the items picked, if the reply lost all their links (a model that
+    retyped them)."""
     request = _current()
+    footer = ""
+    linked = {n: re.findall(r"\((https?://[^)\s]+)\)", _refs[n].full) for n in request.picked if n in _refs}
+    linked = {n: urls for n, urls in linked.items() if urls}
+    if linked and not any(url in text for urls in linked.values() for url in urls):
+        footer += "\n\nLinks:\n" + "\n".join(f"- {_refs[n].full}" for n in linked)
+
     cited = [int(n) for n in re.findall(r"\[(\d+)\]", text)]
     numbers = dict.fromkeys(
         n for n in [*cited, *request.opened]
         if n in request.made and (ref := _refs.get(n)) and ref.kind == "source"
     )
-    if not numbers:
-        return ""
-    return "\n\nSources:\n" + "\n".join(f"[{n}] {_refs[n].full}" for n in numbers)
+    if numbers:
+        footer += "\n\nSources:\n" + "\n".join(f"[{n}] {_refs[n].full}" for n in numbers)
+    return footer
 
 
 def remember_shown(heading: str, numbers: list[int]):
     request = _current()
     request.shown_heading, request.shown = heading, numbers
+    request.picked += [n for n in numbers if n not in request.picked]
     _last_shown.shown_heading, _last_shown.shown = heading, numbers
 
 
@@ -123,33 +133,60 @@ def set_heading(heading: str):
     _current().heading = heading
 
 
-def render(text: str) -> str:
-    """Fills in the items the model cited, like [4] or [4, 7], with their full form.
-    Sources stay as they are (sources_footer deals with them) and unknown numbers are left alone."""
+def has_items() -> bool:
+    """Whether this request has found items, so that a reply may cite them."""
+    return any((ref := _refs.get(n)) and ref.kind == "item" for n in _current().made)
+
+
+def _cited_items(text: str, show) -> tuple[str, list[int]]:
+    """Replaces each cited item, like [4] or [4, 7], with show(number, ref). Each item appears
+    once. Sources stay as they are and unknown numbers are left alone."""
     seen = []
-    heading = _current().heading
 
     def expand(match):
         parts = []
         for number in (int(n) for n in re.findall(r"\d+", match.group(1))):
             ref = _refs.get(number)
             if ref and ref.kind == "item":
-                if number not in seen:  # an item is shown once
+                if number not in seen:
                     seen.append(number)
-                    parts.append(ref.full)
+                    parts.append(show(number, ref))
             else:
                 parts.append(f"[{number}]")
         return " ".join(parts)
 
     out = re.sub(r"\[(\d+(?:\s*,\s*\d+)*)\]", expand, text)
-    # A small model may retype the name after the number: the full form already has it
-    for number in seen:
-        name = _refs[number].short.split(" | ")[0].strip()
-        out = re.sub(rf"(?m)^(.*\)) +{re.escape(name)}[ \t]*$", r"\1", out)
     if seen:
         out = re.sub(r"^[ \t]*[-*][ \t]*\n", "", out, flags=re.M)  # a bullet left empty by a repeat
+    return out, seen
+
+
+def cited(text: str) -> list[int]:
+    """The numbers of the items a text cites, each once."""
+    return _cited_items(text, lambda number, ref: "")[1]
+
+
+def render(text: str) -> str:
+    """For the user: cited items are filled in with their full form."""
+    heading = _current().heading
+    out, seen = _cited_items(text, lambda number, ref: ref.full)
+    # A model may retype the item after its number: the full form already has it
+    for number in seen:
+        short = _refs[number].short
+        for retyped in (short, short.split(" | ")[0].strip()):
+            out = re.sub(rf"(?m)^(.*\)) +{re.escape(retyped)}[ \t]*$", r"\1", out)
+    if seen:
         remember_shown(heading, seen)  # for save_items
         out = f"{heading}\n\n{out}" if heading and heading not in out else out
+    return out
+
+
+def label(text: str) -> str:
+    """For the agent above a sub-agent: cited items keep their number, with the short form,
+    so that it can show one by writing the number."""
+    out, seen = _cited_items(text, lambda number, ref: f"[{number}] {ref.short}")
+    if seen:
+        remember_shown(_current().heading, seen)
     return out
 
 

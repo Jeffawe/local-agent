@@ -8,6 +8,7 @@ Providers that can be picked: ollama, groq, openrouter.
 Every model call is written to the ledger (router/ledger.py): role, model, seconds, tokens, cost.
 """
 import asyncio
+import json
 import logging
 import os
 import re
@@ -19,6 +20,7 @@ import httpx
 from dotenv import load_dotenv
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 
@@ -47,8 +49,11 @@ class RequestInfo:
     chars: int  # how long they are together, in characters (about 4 per token)
 
 
-def measure(messages) -> RequestInfo:
-    return RequestInfo(len(messages), sum(len(str(m.content)) for m in messages))
+def measure(messages, tools=()) -> RequestInfo:
+    # The tool definitions are sent with every request, and are often most of it
+    chars = sum(len(str(m.content)) for m in messages)
+    chars += sum(len(json.dumps(convert_to_openai_tool(t))) for t in tools)
+    return RequestInfo(len(messages), chars)
 
 
 @dataclass(frozen=True)
@@ -75,6 +80,25 @@ def choices(role: str, request: RequestInfo) -> list[Profile]:
     return profiles
 
 
+class OpenRouterChat(ChatOpenAI):
+    """OpenRouter says what it billed for each call. LangChain keeps that for a plain reply
+    but drops it from a streamed one, so it is picked up here."""
+
+    def _convert_chunk_to_generation_chunk(self, chunk, default_chunk_class, base_generation_info):
+        result = super()._convert_chunk_to_generation_chunk(chunk, default_chunk_class, base_generation_info)
+        cost = (chunk.get("usage") or {}).get("cost")
+        if result is not None and cost is not None:
+            result.message.response_metadata["cost"] = cost
+        return result
+
+
+def billed_cost(message) -> float | None:
+    """What the provider says the call cost, if it says. Otherwise the ledger works it out."""
+    metadata = getattr(message, "response_metadata", None) or {}
+    cost = metadata.get("cost")
+    return cost if cost is not None else (metadata.get("token_usage") or {}).get("cost")
+
+
 @cache  # one client per setting, so each role does not rebuild it
 def _build(setting: str):
     provider, _, name = setting.partition(":")
@@ -90,16 +114,18 @@ def _build(setting: str):
         if not key:
             raise ValueError(f"{key_name} is not set in .env (needed for {setting})")
         # max_retries=0: retrying is done by run_with_fallback, so that each try is in the ledger
-        return ChatOpenAI(model=name, base_url=base_url, api_key=key, max_retries=0, callbacks=[CALLS])
+        client = OpenRouterChat if provider == "openrouter" else ChatOpenAI
+        # stream_usage: ask for the token counts on streamed replies too
+        return client(model=name, base_url=base_url, api_key=key, max_retries=0, stream_usage=True, callbacks=[CALLS])
     raise ValueError(f'Unknown provider "{provider}". Use ollama, groq or openrouter.')
 
 
-def routes(role: str, messages=()) -> list[Route]:
+def routes(role: str, messages=(), tools=()) -> list[Route]:
     """The models to try for this call, in order. The first is the router's choice.
     A model that cannot be built (for example, no key in .env) is left out, so the next
     one is used. Only when none can be built is the error raised."""
     found, first_error = [], None
-    for profile in choices(role, measure(messages)):
+    for profile in choices(role, measure(messages, tools)):
         try:
             found.append(Route(_build(profile.model), profile))
         except ValueError as error:
@@ -212,13 +238,13 @@ class CallLog(BaseCallbackHandler):
         sent = sum(len(str(m.content)) for m in messages[0])
         self.started[run_id] = (time.time(), tags or [], sent)
 
-    def _write(self, run_id, tokens_in=None, tokens_out=None, tool_calls=0, error=""):
+    def _write(self, run_id, tokens_in=None, tokens_out=None, tool_calls=0, error="", cost=None):
         start, tags, _ = self.started.pop(run_id, (time.time(), [], 0))
         tag = lambda prefix: next((t[len(prefix):] for t in tags if t.startswith(prefix)), "")
         role, model_id = tag("role:"), tag("model:")
         seconds = round(time.time() - start, 1)
         try:
-            ledger.record(role, model_id, tokens_in, tokens_out, seconds, error=error)
+            ledger.record(role, model_id, tokens_in, tokens_out, seconds, cost=cost, error=error)
         except Exception as problem:  # a ledger problem must not stop the answer
             self.log.warning("ledger: could not record a call: %s", problem)
         self.log.info(f"model call: role={role} model={model_id} seconds={seconds} tokens_in={tokens_in} "
@@ -228,7 +254,8 @@ class CallLog(BaseCallbackHandler):
         message = response.generations[0][0].message
         usage = getattr(message, "usage_metadata", None) or {}
         self._write(run_id, usage.get("input_tokens"), usage.get("output_tokens"),
-                    len(getattr(message, "tool_calls", []) or []))
+                    len(getattr(message, "tool_calls", []) or []),
+                    cost=billed_cost(message))
 
     def on_llm_error(self, error, *, run_id, **kwargs):
         self._write(run_id, error=f"{type(error).__name__}: {error}"[:200])

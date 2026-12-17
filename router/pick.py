@@ -4,9 +4,9 @@ import os
 from dataclasses import dataclass, field
 
 from router import ledger
-from router.checks import budget, health
+from router.checks import budget, health, rate
 
-CHECKS = [budget.check, health.check]  # more checks (quota, fit, privacy) go here
+CHECKS = [budget.check, rate.check, health.check]  # more checks (fit, privacy) go here
 log = logging.getLogger("router")
 
 
@@ -59,10 +59,10 @@ def choose(role: str, chars: int = 0) -> Choice:
 
     ordered = allowed + avoided
     if not ordered:
-        # Everything is over its cap: fall back to a free model rather than fail
+        # Everything is over a cap or limit: fall back to a free model rather than fail
         free = [m for m in catalog["models"] if m["price_in"] == 0 and m["price_out"] == 0]
         ordered = free[:1]
-        notes.append("every model was over its cap" + (f", using {ordered[0]['id']}" if ordered else ""))
+        notes.append("every model was over a cap or limit" + (f", using {ordered[0]['id']}" if ordered else ""))
         if not ordered:
             raise RuntimeError("; ".join(notes) + ". Raise a cap or add a free model to router/catalog.json.")
     for note in notes:

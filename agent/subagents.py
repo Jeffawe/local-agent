@@ -47,9 +47,11 @@ def make_delegate(tools, mcp_tools=(), menu=None) -> StructuredTool:
     graphs = {}
     for role, (_, names, prompt) in SUBAGENTS.items():
         if names is None:
-            graphs[role] = build_graph(tools, mcp_tools, menu, roles=(role, role), extra_prompt=("\n- " + prompt) if prompt else "")
+            graphs[role] = build_graph(tools, mcp_tools, menu, roles=(role, role), extra_prompt=("\n- " + prompt) if prompt else "",
+                                      keeps_numbers=True)
         else:
-            graphs[role] = build_graph([by_name[n] for n in names if n in by_name], roles=(role, role), extra_prompt="\n- " + prompt)
+            graphs[role] = build_graph([by_name[n] for n in names if n in by_name], roles=(role, role), extra_prompt="\n- " + prompt,
+                                      keeps_numbers=True)
     # Fixed here, so the main model sees the real roles
     Role = Literal[tuple(SUBAGENTS)]
 
@@ -57,7 +59,7 @@ def make_delegate(tools, mcp_tools=(), menu=None) -> StructuredTool:
         task: str = Field(description="What to do, complete on its own: the sub-agent cannot see this chat")
         role: Role = Field(description="Who should do it")
 
-    async def delegate(task: str, role: str) -> str:
+    async def delegate(task: str, role: str) -> tuple[str, dict | None]:
         timeout = float(os.getenv("SUBAGENT_TIMEOUT", "300"))
         try:
             state = await asyncio.wait_for(
@@ -68,10 +70,12 @@ def make_delegate(tools, mcp_tools=(), menu=None) -> StructuredTool:
                 timeout,
             )
         except asyncio.TimeoutError:
-            return f"The {role} sub-agent did not finish in {timeout:.0f} seconds."
+            return f"The {role} sub-agent did not finish in {timeout:.0f} seconds.", None
         except Exception as error:  # one sub-agent failing should not stop the others
-            return f"The {role} sub-agent failed: {type(error).__name__}: {error}"
-        return refs.reply_text(state["messages"]) or f"The {role} sub-agent had nothing to report."
+            return f"The {role} sub-agent failed: {type(error).__name__}: {error}", None
+        report = refs.reply_text(state["messages"])
+        # The numbers of the items tell the main model's graph to say how to show them
+        return report or f"The {role} sub-agent had nothing to report.", {"items": refs.cited(report)}
 
     roles = "; ".join(f"{role} {about}" for role, (about, _, _) in SUBAGENTS.items())
     return StructuredTool.from_function(
@@ -82,4 +86,5 @@ def make_delegate(tools, mcp_tools=(), menu=None) -> StructuredTool:
             f"parts, call delegate once for each part in the same turn. Roles: {roles}."
         ),
         args_schema=DelegateArgs,
+        response_format="content_and_artifact",
     )

@@ -83,6 +83,25 @@ def average_output(role: str, model_id: str) -> int:
     return int(row[0]) if row and row[0] else DEFAULT_OUTPUT
 
 
+def high_output(role: str, model_id: str) -> int:
+    """Tokens that 9 in 10 of a model's replies for this role stay under, from the last 50
+    calls. For limits, where guessing too low is worse than too high."""
+    with _connect() as db:
+        sizes = sorted(row[0] for row in db.execute(
+            "SELECT tokens_out FROM calls WHERE role = ? AND model_id = ? AND error = '' "
+            "ORDER BY at DESC LIMIT 50", (role, model_id)))
+    return sizes[int(0.9 * (len(sizes) - 1) + 0.5)] if sizes else DEFAULT_OUTPUT
+
+
+def used(model_id: str, since: float) -> tuple[int, int]:
+    """(requests, tokens in and out) of this model since this time. Failed calls are not counted."""
+    with _connect() as db:
+        return db.execute(
+            "SELECT COUNT(*), COALESCE(SUM(tokens_in + tokens_out), 0) FROM calls "
+            "WHERE model_id = ? AND at >= ? AND error = ''", (model_id, since)
+        ).fetchone()
+
+
 def report(since: float) -> list[tuple]:
     """(provider, model_id, role, calls, tokens_in, tokens_out, dollars) since this time."""
     with _connect() as db:

@@ -30,7 +30,7 @@ save.WORKSPACE = TEMP / "workspace"
 
 TODAY = date.today().isoformat()
 # the notes added to a request to say how to reply with items
-PICK_NOTES = ("Pick the numbers", "Show the items")
+PICK_NOTES = ("Pick the numbers", "Show the items", "Sub-agents found these")
 
 
 def events_page(*names) -> bytes:
@@ -76,4 +76,4 @@ class ScriptedModel(BaseChatModel):
 
 def use_model(graph_module, reply):
     """Every model call in graphs from this module goes to the fake."""
-    graph_module.routes = lambda role, messages=(): [Route(ScriptedModel(reply=reply, role=role), Profile("fake"))]
+    graph_module.routes = lambda role, messages=(), tools=(): [Route(ScriptedModel(reply=reply, role=role), Profile("fake"))]

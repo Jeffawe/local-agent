@@ -107,3 +107,47 @@ choice = pick.choose("main", 100)
 assert [choice.id, *choice.fallbacks] == ["local/q"], choice
 del CATALOG["backups"]
 print("backups follow a paid model, and are never added to a free one: ok")
+
+# ---- the provider's own limits on requests and tokens
+from router.checks import rate
+
+LIMITS.update(health={}, rate_limits={"groq/big": {
+    "requests_minute": 3, "requests_day": 5, "tokens_minute": 8000, "tokens_day": 20000}})
+verdict = lambda chars=4000: rate.check(big, "research", chars, now)[0]
+use = lambda tokens_in, ago, **more: ledger.record("research", "groq/big", tokens_in, 100, at=now - ago, **more)
+
+fresh()
+assert rate.estimate(big, "research", 4000) == 1300 + 300  # no history: the default reply
+assert verdict() == "allow" and verdict(40000) == "deny"  # alone bigger than a minute allows
+use(7000, 30)
+assert verdict() == "avoid"
+choice = pick.choose("research", 4000)
+assert choice.id == "local/q" and choice.fallbacks == ["groq/big"], choice
+fresh()
+use(7000, 61)
+assert verdict() == "allow"  # the minute has passed
+fresh()
+for ago in (10, 20, 30):
+    use(10, ago)
+assert verdict() == "avoid"  # requests in a minute
+fresh()
+for ago in (100, 200, 300, 400, 500):
+    use(10, ago)
+assert verdict() == "deny"  # requests in a day
+fresh()
+use(19000, 3600)
+assert verdict() == "deny"  # tokens in a day
+assert pick.choose("research", 4000).fallbacks == []
+fresh()
+use(19000, 90000)
+for ago in range(10):
+    use(0, ago, error="429")
+assert verdict() == "allow"  # over a day ago, and refused calls, do not count
+assert rate.check(CATALOG["models"][2], "research", 10**6, now)[0] == "allow"  # no limits given
+print("a model whose rate limit would refuse the call is skipped or put last: ok")
+
+fresh()
+for size in [100] * 8 + [900, 5000]:
+    ledger.record("research", "groq/big", 10, size)
+assert ledger.high_output("research", "groq/big") == 900 and ledger.average_output("research", "groq/big") == 670
+print("the reply estimate for limits is on the high side: ok")
