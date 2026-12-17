@@ -33,6 +33,12 @@ def choose(role: str, chars: int = 0) -> Choice:
             raise RuntimeError(f"ROUTER_FORCE={pinned} is not in router/catalog.json")
         wanted = [pinned, *[m for m in wanted if m != pinned]]
 
+    # A paid model that fails should not drop straight to the slow local one: the catalog's
+    # "backups" go right after it. A free first choice gets none, so nothing is spent unasked
+    first_entry = by_id[wanted[0]]
+    if first_entry["price_in"] or first_entry["price_out"]:
+        wanted = list(dict.fromkeys([wanted[0], *catalog.get("backups", []), *wanted[1:]]))
+
     allowed, avoided, notes = [], [], []
     for model_id in wanted:
         entry = by_id[model_id]

@@ -12,19 +12,17 @@
    "id": "groq/gpt-oss-120b",
    "provider": "groq",
    "model": "openai/gpt-oss-120b",
-   "price_in": 0.15,
-   "price_out": 0.6,
-   "answer_mode": "free",
-   "note": "price from search results: check console.groq.com"
+   "price_in": 0.33,
+   "price_out": 0.71,
+   "answer_mode": "free"
   },
   {
    "id": "groq/gpt-oss-20b",
    "provider": "groq",
    "model": "openai/gpt-oss-20b",
-   "price_in": 0.075,
-   "price_out": 0.3,
-   "answer_mode": "free",
-   "note": "price from memory: check console.groq.com"
+   "price_in": 0.17,
+   "price_out": 0.36,
+   "answer_mode": "free"
   },
   {
    "id": "groq/qwen3.8-27b",
@@ -32,8 +30,7 @@
    "model": "qwen/qwen3.8-27b",
    "price_in": 0.8,
    "price_out": 4.0,
-   "answer_mode": "free",
-   "note": "price from search results (preview?): check console.groq.com"
+   "answer_mode": "free"
   },
   {
    "id": "openrouter/qwen3-32b",
@@ -67,6 +64,9 @@
    "price_out": 0.18,
    "answer_mode": "free"
   }
+ ],
+ "backups": [
+  "openrouter/gpt-oss-120b"
  ],
  "roles": {
   "default": [

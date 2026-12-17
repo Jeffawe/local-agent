@@ -97,3 +97,13 @@ choice = pick.choose("research", 400)
 assert choice.id == "local/q" and choice.fallbacks == ["groq/big"], choice
 assert pick.choose("only", 400).id == "groq/big"  # still used if it is all there is
 print("a failing model rests, then is tried again: ok")
+
+# a paid first choice gets the catalog's backups before anything free; a free one gets none
+fresh()
+CATALOG["backups"] = ["groq/small"]
+choice = pick.choose("research", 100)
+assert [choice.id, *choice.fallbacks] == ["groq/big", "groq/small", "local/q"], choice
+choice = pick.choose("main", 100)
+assert [choice.id, *choice.fallbacks] == ["local/q"], choice
+del CATALOG["backups"]
+print("backups follow a paid model, and are never added to a free one: ok")
